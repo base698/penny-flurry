@@ -1,0 +1,22 @@
+[Unit]
+Description=Penny Flurry private practice ledger
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/penny-flurry/current
+ExecStart=%h/.local/share/penny-flurry/venv/bin/python -m server.manage serve %h/.local/share/penny-flurry/data --socket %t/penny-flurry/parent.sock
+RuntimeDirectory=penny-flurry
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/penny-flurry/data %t/penny-flurry
+RestrictAddressFamilies=AF_UNIX
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+[Install]
+WantedBy=default.target

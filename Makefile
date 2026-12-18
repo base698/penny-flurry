@@ -15,3 +15,13 @@ ui: project
 beacon: project
 	xcodebuild -quiet -scheme PocketBeacon -derivedDataPath .build/mac -destination 'platform=macOS' build
 	open .build/mac/Build/Products/Debug/PocketBeacon.app
+
+PYTHON ?= python3
+.PHONY: bank-test signin-test
+bank-test:
+	$(PYTHON) -m pytest -q tests/server
+
+signin-test:
+	mkdir -p .build
+	swiftc iphone/ParentLogin.swift iphone/Family.swift tests/signin/main.swift -o .build/signin-client
+	PYTHONPATH=. $(PYTHON) tests/signin/browser.py

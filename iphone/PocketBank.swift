@@ -1,19 +1,22 @@
 import SwiftUI
 
-private let paper = Color(red: 0.97, green: 0.966, blue: 0.933)
-private let ink = Color(red: 0.07, green: 0.19, blue: 0.17)
-private let pine = Color(red: 0.055, green: 0.285, blue: 0.25)
-private let lime = Color(red: 0.85, green: 0.97, blue: 0.58)
-private let names: [String] = {
-    if let url = Bundle.main.url(forResource: "Household", withExtension: "json"),
-       let data = try? Data(contentsOf: url),
-       let people = try? JSONDecoder().decode([String].self, from: data), people.count == 2 { return people }
-    return ["Maple", "River"]
-}()
+let paper = Color(red: 0.97, green: 0.966, blue: 0.933)
+let ink = Color(red: 0.07, green: 0.19, blue: 0.17)
+let pine = Color(red: 0.055, green: 0.285, blue: 0.25)
+let lime = Color(red: 0.85, green: 0.97, blue: 0.58)
+private let names = ["Maple", "River"]
 
 @main struct PocketBank: App {
     var body: some Scene {
-        WindowGroup { Home().preferredColorScheme(.light).tint(pine) }
+        WindowGroup {
+            Group {
+                if let endpoint = Endpoint.bundled, !CommandLine.arguments.contains("--demo") {
+                    FamilyHome(endpoint: endpoint)
+                } else {
+                    Home()
+                }
+            }.preferredColorScheme(.light).tint(pine)
+        }
     }
 }
 
@@ -23,9 +26,10 @@ struct Pet: View {
         Canvas { context, size in
             let fox = [".xx........xx.",".xox......xox.",".xoox....xoox.",".xwooxxxxoowx.",".xoooooooooox.","xoooooooooooox","xoooxooooxooox","xwooxooooxoowx",".xwwoxxxxowwx.","..xwwwxxwwwx..","...xxwwwwxx...",".....xxxx....."]
             let frog = ["..xxxx..xxxx..",".xggggxxggggx.",".xgwwggggwwgx.",".xgwxggggxwgx.","xggggggggggggx","xgppggggggppgx","xgggxxxxxxgggx",".xggwwwwwwggx.","..xwwwwwwwwx..","...xxxxxxxx..."]
-            let rows = index == 0 ? fox : frog
+            let dragon = ["..xx....xx....",".xggx..xggx.x.","xgggggggggggx.","xggwxggggwxggx","xggggggggggggx","xgggggggggggx.",".xwwwwwwwwxx..","..xxxxxxxx...."]
+            let rows = index == 0 ? fox : index == 1 ? frog : dragon
             let d = floor(min(size.width / 14, size.height / CGFloat(rows.count)))
-            let colors: [Character: Color] = ["x": ink, "o": Color(red:1,green:0.55,blue:0.25), "g": lime, "p": .pink, "w": paper]
+            let colors: [Character: Color] = ["x": ink, "o": Color(red:1,green:0.55,blue:0.25), "g": index == 2 ? Color(red:0.66,green:0.72,blue:1) : lime, "p": .pink, "w": paper]
             for (y, row) in rows.enumerated() {
                 for (x, key) in row.enumerated() {
                     if let color = colors[key] {
@@ -39,7 +43,7 @@ struct Pet: View {
     }
 }
 
-private struct BigButton: ButtonStyle {
+struct BigButton: ButtonStyle {
     var dark = true
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).foregroundStyle(dark ? Color.white : ink)
@@ -49,7 +53,7 @@ private struct BigButton: ButtonStyle {
     }
 }
 
-private struct Home: View {
+struct Home: View {
     @State private var demo = Demo()
     @State private var child = 0
     @State private var jar = Jar.spend

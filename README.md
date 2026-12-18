@@ -1,7 +1,7 @@
 ![Penny Flurry — a little bank for pocket money. A mint-green card holds an orange fox inside a snow globe.](art/penny-flurry.svg)
 
 <p align="center"><strong>Spend a little. Grow a little. Give a little. Shake for snow.</strong></p>
-<p align="center"><a href="#try-it-on-a-mac">Run the demo</a> &nbsp; · &nbsp; <a href="docs/review.md">Read the design</a> &nbsp; · &nbsp; <a href="docs/openapi.yaml">OpenAPI</a> &nbsp; · &nbsp; <a href="docs/wire.md">Card protocol</a></p>
+<p align="center"><a href="#try-it-on-a-mac">Run the demo</a> &nbsp; · &nbsp; <a href="docs/home.md">Connect a Pi</a> &nbsp; · &nbsp; <a href="docs/review.md">Read the design</a> &nbsp; · &nbsp; <a href="docs/openapi.yaml">OpenAPI</a> &nbsp; · &nbsp; <a href="docs/wire.md">Card protocol</a></p>
 
 <img src="art/phone.png" width="238" align="right" alt="The iPhone demo with Maple's three practice balances and a Bluetooth test button">
 
@@ -13,16 +13,27 @@ You're in a toy aisle. Your kid has $42.50 and wants to spend five dollars. They
 
 Penny Flurry is an open-source family allowance project. A parent counts the cash. A kid gets a pocket-sized card with two buttons, a little screen and a pet that lives in a snow globe.
 
-**Today you can try the exchange on an iPhone.** The phone stands in for both parent and card. A companion Mac app can play the Bluetooth side of the card. All amounts are pretend and reset when the app restarts.
+**Start with the offline demo.** The phone plays both parent and card. A companion Mac app can echo a Bluetooth packet. The demo resets when the app restarts.
 
 1. Choose **Maple → Spend → Withdraw → $5**.
 2. Tap **Preview on card**. Check **$42.50 → $37.50**.
 3. Try a short tap. Nothing happens. Hold for two seconds instead.
 4. Check the practice receipt, then tap **Cash exchanged**.
 
-The illustration shows the proposed case. The screenshot shows the running app. The physical card, live ledger, sign-in, TestFlight beta and snow-globe play are still on the drawing board.
+The offline demo never touches your home ledger. All screenshots use fictional accounts.
 
 <br clear="right">
+
+## Bring the practice accounts home
+
+<p align="center">
+<img src="art/dashboard.png" width="69%" alt="The Pi dashboard shows Maple and River with their own balances, rules and pixel pets">
+<img src="art/family.png" width="22%" alt="Native iPhone practice ledger showing Maple's accounts">
+</p>
+
+[Set up a private Raspberry Pi](docs/home.md) to keep a journal across restarts. Sign in with a passkey on the dashboard or in the iPhone app. A second parent can join with a private invitation. Edit a pet, schedule a rate change or preview a withdrawal while you wait for the sticks.
+
+**Practice only.** No real money moves. The server checks signatures from simulated PF-1 cards in tests. A phone alone cannot confirm a transaction. Hardware firmware, direct Wi-Fi, the signed Bluetooth relay, automatic replacement fees and TestFlight are still ahead.
 
 ## Three places for a dollar
 
@@ -32,7 +43,7 @@ The illustration shows the proposed case. The screenshot shows the running app. 
 | 🌱 **Grow** | 6% | I can take money out once every 30 days. |
 | 💚 **Give** | 8% | I can set this aside for someone else. |
 
-In the proposed ledger, families choose the rates. Each day earns the annual rate divided by 365. Fractions of a penny count. Leave $10 in Grow and the first spendable penny appears after seven days.
+The owner can set future rates for each child. Each day earns the annual rate divided by 365. Fractions of a penny count. Leave $10 in Grow and the first spendable penny appears after seven days.
 
 ## Try it on a Mac
 
@@ -72,8 +83,8 @@ The Pi keeps the balance. Lose a card and a parent can revoke its key, pair a sp
 | Start here | What to look for |
 | --- | --- |
 | [Design decisions](docs/review.md) | Two parent accounts, a child PIN, the cash handoff and lost cards |
-| [Draft HTTP API](docs/openapi.yaml) | Quote a transaction, recover a receipt and prevent double posting |
-| [Draft card protocol](docs/wire.md) | The same offer travels over home Wi-Fi or a phone relay |
+| [PF-1 HTTP API](docs/openapi.yaml) | Quote a transaction, recover a receipt and prevent double posting |
+| [PF-1 card protocol](docs/wire.md) | The same offer travels over home Wi-Fi or a phone relay |
 | [Agreement tests](docs/checks.md) | Two parents racing, a dropped connection and a lost card |
 
 ## Help test the awkward bits

@@ -1,6 +1,6 @@
 # PF-1 · Agreement tests
 
-This is the release checklist for future live components. The tests in the repo today exercise only the Swift practice model, diagnostic packets, simulated cash UI and OpenAPI document.
+This is the release checklist for future live components. The automated tests cover the Swift demo and diagnostic packets, simulated cash UI, server, browser passkeys and the Swift login flow. Hardware and real cash remain outside the tested scope.
 
 | Test | Expected behavior |
 | --- | --- |
@@ -22,3 +22,5 @@ This is the release checklist for future live components. The tests in the repo 
 Use a Mac with Xcode, XcodeGen and Python 3. Run the practice and probe checks with `make check`. Run the iOS flow with `make ui SIM="iPhone 17"` or choose a simulator in Xcode and run Product → Test. The UI test intentionally uses the bundled synthetic profiles by default.
 
 Validate the contract in an isolated environment with `uv run --with openapi-spec-validator --with jsonschema --with pyyaml python tests/contract.py`.
+
+See [Pi and parent login tests](home.md#checks) for the server and cross-platform checks.

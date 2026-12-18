@@ -1,0 +1,162 @@
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from server import app, manage
+
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+    root = Path(tmp) / "test"
+    cfg = dict(
+        origin="https://test.invalid",
+        zone="America/New_York",
+        owner="example@test.invalid",
+        children=[
+            dict(name=n, spend=1250, grow=2250, give=250) for n in ["Maple", "River"]
+        ],
+    )
+    manage.init(root, cfg)
+    callbacks = []
+    user = cfg["owner"]
+    gateway = app.create(root)
+    client = gateway.test_client(use_cookies=False)
+    browser = p.chromium.launch(channel="chrome", headless=True)
+    page = browser.new_page(viewport={"width": 1210, "height": 900})
+
+    def handle(req):
+        r = req.request
+        path = r.url.split("test.invalid")[-1]
+        resp = client.open(
+            path,
+            method=r.method,
+            base_url=cfg["origin"],
+            data=r.post_data_buffer,
+            headers={**r.all_headers(), "Tailscale-User-Login": user},
+        )
+        if path == "/bank/passkey/finish" and resp.json.get("redirect"):
+            callbacks.append(resp.json["redirect"])
+        req.fulfill(status=resp.status_code, body=resp.data, headers=dict(resp.headers))
+
+    page.route("**/*", handle)
+    page.on("pageerror", lambda err: print("ERROR", err))
+    cdps = page.context.new_cdp_session(page)
+    cdps.send("WebAuthn.enable")
+    cdps.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+                "automaticPresenceSimulation": True,
+            }
+        },
+    )
+    page.set_default_timeout(5000)
+    page.goto(cfg["origin"] + "/bank/")
+    page.get_by_text("Create parent passkey").wait_for()
+    page.click("#login")
+    page.wait_for_selector("#book")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.locator("article").count() == 2
+    page.locator("[data-act=withdraw]").first.click()
+    assert "$7.50" in page.inner_text("#preview")
+    page.click(".close")
+    page.locator("[data-act=edit]").first.click()
+    page.fill("input[name=nickname]", "Hazel")
+    page.click("button[type=submit]")
+    page.wait_for_selector("dialog", state="hidden")
+    page.click("#out")
+    page.get_by_text("Sign in with passkey").click()
+    page.wait_for_selector("#book")
+    page.locator("[data-act=edit]").first.click()
+    assert page.input_value("input[name=nickname]") == "Hazel"
+    print("browser OK")
+
+    page.click(".close")
+    page.click("#settings")
+    page.fill("input[name=email]", "second@test.invalid")
+    page.get_by_text("Create code").click()
+    invite = page.locator("textarea").input_value()
+    page.click(".close")
+    page.click("#out")
+    page.get_by_text("Sign in with passkey").wait_for()
+    with subprocess.Popen(
+        [".build/signin-client"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as swift:
+
+        def give(value):
+            swift.stdin.write(json.dumps(value) + "\n")
+            swift.stdin.flush()
+
+        def receive():
+            value = swift.stdout.readline().strip()
+            assert value
+            return value
+
+        give(manage.phone(root))
+        authorize = receive()
+        assert authorize.startswith(cfg["origin"] + "/bank/authorize?")
+        page.goto(authorize)
+        with page.expect_response("**/passkey/finish"):
+            page.get_by_text("Sign in with passkey").click()
+        give(callbacks.pop())
+        grant = json.loads(receive())
+
+        def call(path, body=None, token=None):
+            h = {"Tailscale-User-Login": cfg["owner"]}
+            if token:
+                h["Authorization"] = "Bearer " + token
+            return client.open(
+                "/bank/" + path,
+                base_url=cfg["origin"],
+                method="POST" if body else "GET",
+                headers=h,
+                json=body,
+            )
+
+        assert call("token", {**grant, "code_verifier": "wrong"}).status_code == 403
+        result = call("token", grant)
+        assert result.status_code == 200
+        assert call("token", grant).status_code == 401
+        give(result.json)
+        token = result.json["access_token"]
+        f = call("api/v1/family", token=token)
+        give(f.json)
+        for c in f.json["children"]:
+            give(call("api/v1/children/" + c["childId"] + "/details", token=token).json)
+        assert receive() == "ok"
+        refresh = dict(
+            client_id=grant["client_id"],
+            grant_type="refresh_token",
+            refresh_token=result.json["refresh_token"],
+        )
+        renewed = call("token", refresh)
+        assert renewed.status_code == 200
+        assert call("api/v1/family", token=token).status_code == 401
+        new = renewed.json["access_token"]
+        assert call("api/v1/family", token=new).status_code == 200
+        assert call("token", refresh).status_code == 401
+        assert call("api/v1/family", token=new).status_code == 401
+        assert swift.wait(timeout=5) == 0
+    user = "second@test.invalid"
+    page.goto(cfg["origin"] + "/bank/")
+    page.fill("input[name=invite]", invite)
+    page.get_by_text("Accept invitation").click()
+    page.get_by_text("Create parent passkey").click()
+    page.wait_for_selector("#book")
+    assert page.locator("article").count() == 2
+    page.click("#settings")
+    assert page.get_by_text("Create code").count() == 0
+    print("Second parent acceptance OK")
+    browser.close()
+    print(
+        "Swift parent login, PKCE, signed identity, account decoding and replay checks passed"
+    )

@@ -2,6 +2,7 @@ import XCTest
 final class CashFlow: XCTestCase {
     func testExchange() {
         let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
         app.launch()
         app.buttons["Withdraw"].tap()
         app.buttons["$5"].tap()

@@ -1,6 +1,6 @@
 # Penny Flurry · v1 review
 
-**Draft PF-1. Approval pending.** This is a proposal for the home server, PocketBank iOS target and two M5StickS3 cards. Only the isolated phone demo and Bluetooth test exist today. A decision covers this document, [API](openapi.yaml), [card protocol](wire.md) and [test cases](checks.md) at the reviewed revision. A change to money, identity or wire semantics requires another review.
+**PF-1 design baseline.** The [reviewed revision](https://github.com/base698/penny-flurry/tree/e63b75b/docs) covers this design, the API, card protocol and test cases. See [the Pi guide](home.md) for the current practice build and differences from that design. Changes to money, identity or wire semantics need a fresh review before use with real cash.
 
 ## Five decisions
 

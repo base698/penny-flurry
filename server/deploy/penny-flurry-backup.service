@@ -1,0 +1,12 @@
+[Unit]
+Description=Encrypted family ledger snapshot to the private backup share
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/penny-flurry/backup.env
+WorkingDirectory=%h/.local/share/penny-flurry/current
+ExecStartPre=/usr/bin/test -d ${PF_BACKUPS}
+ExecStartPre=/usr/bin/findmnt -n -t cifs -o FSTYPE --target ${PF_BACKUPS}
+ExecStart=%h/.local/share/penny-flurry/venv/bin/python -m server.manage backup %h/.local/share/penny-flurry/data --file ${PF_BACKUPS}/PennyFlurry
+UMask=0077
+NoNewPrivileges=true

@@ -1,0 +1,9 @@
+[Unit]
+Description=Close missed family dates
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/penny-flurry/current
+ExecStart=%h/.local/share/penny-flurry/venv/bin/python -m server.manage close %h/.local/share/penny-flurry/data
+UMask=0077
+NoNewPrivileges=true

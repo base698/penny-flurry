@@ -13,3 +13,7 @@ private/
 __pycache__/
 
 /iphone/Household.json
+
+/iphone/PrivateEndpoint.json
+/server/.venv/
+*.pfbackup

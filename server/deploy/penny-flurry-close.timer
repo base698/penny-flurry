@@ -1,0 +1,10 @@
+[Unit]
+Description=Close the practice ledger just after local midnight
+
+[Timer]
+OnCalendar=*-*-* 00:00:02 America/New_York
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
