@@ -1,0 +1,15 @@
+private/
+.build/
+*.xcodeproj/
+.DS_Store
+*.xcuserstate
+*.mobileprovision
+*.xcarchive
+*.ipa
+.env*
+*.pem
+*.p12
+*.sqlite*
+__pycache__/
+
+/iphone/Household.json

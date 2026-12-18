@@ -1,0 +1,955 @@
+openapi: 3.1.0
+info:
+  title: Penny Flurry family API
+  version: 1.0.0-draft.1
+  description: PF-1 review draft. OIDC authorization code with PKCE in the system browser. The identity provider
+    handles the login and token endpoints. All JSON calls need a parent session. Roles and object ownership
+    are checked server-side. Each mutation uses a UUID Idempotency-Key scoped to actor and route. Same key and
+    request returns the original response. Changed payload conflicts. Keep financial deduplication records permanently.
+    No client writes balances. All cash is USD cents. UTC timestamps.
+servers:
+- url: https://family.example.invalid/bank/api/v1
+security:
+- ParentToken: []
+- DashboardCookie: []
+paths:
+  /family:
+    get:
+      operationId: showFamily
+      summary: Profiles, balances and any unresolved exchanges
+      parameters: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Family'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /requests:
+    post:
+      operationId: quote
+      summary: Open a 90-second request on the assigned active card
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRequest'
+  /requests/{requestId}:
+    get:
+      operationId: recover
+      summary: Get current state including any durable receipt
+      parameters:
+      - in: path
+        name: requestId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /requests/{requestId}/cancel:
+    post:
+      operationId: cancel
+      summary: Initiator only, while requested
+      parameters:
+      - in: path
+        name: requestId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /requests/{requestId}/exchange:
+    post:
+      operationId: exchange
+      summary: Initiator acknowledges cash, no second journal entry
+      parameters:
+      - in: path
+        name: requestId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /requests/{requestId}/reverse:
+    post:
+      operationId: reverse
+      summary: Owner corrects an unresolved no-cash posting with an audit reason
+      parameters:
+      - in: path
+        name: requestId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /invitations:
+    post:
+      operationId: invite
+      summary: Owner creates a single-use parent invite bound to a verified address
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Grant'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Invite'
+  /invitations/accept:
+    post:
+      operationId: acceptInvite
+      summary: Authenticated invitee redeems a matching invite once
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Family'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Token'
+  /sessions/{sessionId}:
+    delete:
+      operationId: revokeSession
+      summary: Revoke own phone or owner revokes a household session
+      parameters:
+      - in: path
+        name: sessionId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Success
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cards/enrollments:
+    post:
+      operationId: prepareCard
+      summary: Owner starts five-minute USB enrollment after fingerprint check
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Grant'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Enrollment'
+  /cards/enrollments/prove:
+    post:
+      operationId: prove
+      summary: Owner submits the signed enrollment grant and challenge
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Success
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Token'
+  /cards/{cardId}/revoke:
+    post:
+      operationId: revokeCard
+      summary: Either parent immediately revokes and cancels pending offers
+      parameters:
+      - in: path
+        name: cardId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Success
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /children/{childId}/rules:
+    put:
+      operationId: configure
+      summary: Owner only. One entry per account, effective next local date or later.
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rules'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Rules'
+  /children/{childId}/profile:
+    put:
+      operationId: configurePet
+      summary: Set a pet and optional dated external snapshot or clear it
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: false
+        description: Mandatory with cookie authentication.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Profile'
+    get:
+      operationId: readPet
+      summary: Read pet and external snapshot
+      parameters:
+      - in: path
+        name: childId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        default:
+          description: 400 malformed, 401 expired session, 403 not permitted, 404 unknown, 409 unresolved or
+            conflicting, 410 expired, 422 rule violation, 429 rate limited, 503 unavailable. Recover a possibly
+            posted request by ID before retrying.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /card/exchange:
+    post:
+      operationId: exchangeFrame
+      summary: Signed sync, decision or recovery envelope per wire.md
+      description: On the parent gateway the phone session is also required. The dedicated LAN listener accepts
+        only this route and authenticates the card via its signed COSE envelope. Never accept a parent bearer
+        token as a card signature.
+      requestBody:
+        content:
+          application/cose:
+            schema:
+              type: string
+              format: binary
+              maxLength: 4096
+        required: true
+      responses:
+        '200':
+          description: Signed card response
+          content:
+            application/cose:
+              schema:
+                type: string
+                format: binary
+                maxLength: 4096
+        default:
+          description: Invalid envelope, authorization error or uncertain delivery. Never infer approval.
+components:
+  securitySchemes:
+    ParentToken:
+      type: http
+      scheme: bearer
+    DashboardCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-pf
+      description: Secure HttpOnly SameSite cookie. Writes also require CSRF header.
+  schemas:
+    NewRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - childId
+      - account
+      - direction
+      - amountCents
+      properties:
+        childId:
+          type: string
+          format: uuid
+        account:
+          type: string
+          enum:
+          - spend
+          - grow
+          - give
+        direction:
+          type: string
+          enum:
+          - deposit
+          - withdraw
+        amountCents:
+          type: integer
+          minimum: 1
+          maximum: 999999
+      examples:
+      - childId: 12121212-1212-4121-8121-121212121212
+        account: spend
+        direction: withdraw
+        amountCents: 500
+    Request:
+      type: object
+      additionalProperties: false
+      required:
+      - requestId
+      - childId
+      - account
+      - direction
+      - amountCents
+      - initiatorId
+      - cardId
+      - revision
+      - beforeCents
+      - afterCents
+      - expiresAt
+      - state
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        childId:
+          type: string
+          format: uuid
+        account:
+          type: string
+          enum:
+          - spend
+          - grow
+          - give
+        direction:
+          type: string
+          enum:
+          - deposit
+          - withdraw
+        amountCents:
+          type: integer
+          minimum: 1
+          maximum: 999999
+        initiatorId:
+          type: string
+          format: uuid
+        cardId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+        beforeCents:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+        afterCents:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+        expiresAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - requested
+          - declined
+          - cancelled
+          - expired
+          - stale
+          - posted
+          - exchanged
+          - reversed
+        receiptId:
+          type: string
+          format: uuid
+        postedAt:
+          type: string
+          format: date-time
+      examples:
+      - childId: 12121212-1212-4121-8121-121212121212
+        account: spend
+        direction: withdraw
+        amountCents: 500
+        requestId: 30303030-3030-4030-8030-303030303030
+        initiatorId: 11111111-1111-4111-8111-111111111111
+        cardId: 22222222-2222-4222-8222-222222222222
+        revision: 7
+        beforeCents: 4250
+        afterCents: 3750
+        expiresAt: '2026-01-02T18:01:30Z'
+        state: requested
+    Account:
+      type: object
+      additionalProperties: false
+      required:
+      - account
+      - annualBps
+      - windowSeconds
+      - donationsOnly
+      - balanceCents
+      - nextWithdrawalAt
+      properties:
+        account:
+          type: string
+          enum:
+          - spend
+          - grow
+          - give
+        annualBps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        windowSeconds:
+          type: integer
+          minimum: 0
+          maximum: 31536000
+        donationsOnly:
+          type: boolean
+        balanceCents:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+        nextWithdrawalAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    Child:
+      type: object
+      additionalProperties: false
+      required:
+      - childId
+      - displayName
+      - accounts
+      - revision
+      - unresolved
+      properties:
+        childId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Account'
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+        unresolved:
+          oneOf:
+          - $ref: '#/components/schemas/Request'
+          - type: 'null'
+    Family:
+      type: object
+      additionalProperties: false
+      required:
+      - actorId
+      - role
+      - children
+      properties:
+        actorId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+          - owner
+          - parent
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/Child'
+    Rules:
+      type: object
+      additionalProperties: false
+      required:
+      - effectiveDate
+      - accounts
+      - replacementFeeCents
+      - timeZone
+      properties:
+        effectiveDate:
+          type: string
+          format: date
+        accounts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - account
+            - annualBps
+            - windowSeconds
+            - donationsOnly
+            properties:
+              account:
+                type: string
+                enum:
+                - spend
+                - grow
+                - give
+              annualBps:
+                type: integer
+                minimum: 0
+                maximum: 10000
+              windowSeconds:
+                type: integer
+                minimum: 0
+                maximum: 31536000
+              donationsOnly:
+                type: boolean
+          minItems: 3
+          maxItems: 3
+        replacementFeeCents:
+          type: integer
+          minimum: 0
+          maximum: 999999
+        timeZone:
+          type: string
+    Profile:
+      type: object
+      additionalProperties: false
+      required:
+      - nickname
+      - species
+      - color
+      - accessory
+      - external
+      properties:
+        nickname:
+          type: string
+          maxLength: 16
+        species:
+          type: string
+          enum:
+          - fox
+          - frog
+          - dragon
+        color:
+          type: string
+        accessory:
+          type: string
+        external:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required:
+            - asOf
+            - balanceCents
+            properties:
+              asOf:
+                type: string
+                format: date
+              balanceCents:
+                type: integer
+                minimum: 0
+                maximum: 999999999
+          - type: 'null'
+    Enrollment:
+      type: object
+      additionalProperties: false
+      required:
+      - childId
+      - publicKey
+      - fingerprint
+      properties:
+        childId:
+          type: string
+          format: uuid
+        publicKey:
+          type: string
+          contentEncoding: base64
+        fingerprint:
+          type: string
+    Grant:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      - expiresAt
+      properties:
+        token:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    Invite:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          format: email
+    Reason:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 250
+    Problem:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      - code
+      - detail
+      properties:
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+        detail:
+          type: string
+        existingRequestId:
+          type: string
+          format: uuid
+    Token:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      properties:
+        token:
+          type: string
