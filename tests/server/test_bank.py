@@ -207,6 +207,93 @@ def test_rules(bank):
     assert b(api + "/family").json["children"][0]["accounts"][1]["annualBps"] == 1000
 
 
+def cash(b, **changes):
+    return {
+        "childId": b.cid,
+        "account": "spend",
+        "amountCents": 525,
+        "revision": 1,
+        "cashReceived": True,
+        "note": "Prize",
+        **changes,
+    }
+
+
+def test_parent_deposit(bank):
+    b, path = bank, api + "/deposits"
+    body = cash(b)
+    assert b(path, body, access=None).status_code == 401
+    assert quote(b).json["code"] == "unpaired"
+    for change in (
+        {"cashReceived": False},
+        {"cashReceived": 1},
+        {"direction": "withdraw"},
+        {"account": "other"},
+        {"note": "x" * 161},
+        {"revision": True},
+        *({"amountCents": v} for v in (0, -1, 1000000, True, 1.5, "5")),
+    ):
+        assert b(path, cash(b, **change)).status_code in (400, 422)
+    key = uid()
+    with ThreadPoolExecutor(4) as pool:
+        responses = list(pool.map(lambda _: b(path, body, k=key), range(4)))
+    receipt = responses[0].json
+    assert all(r.status_code == 201 and r.json == receipt for r in responses)
+    spec = yaml.safe_load(Path("docs/openapi.yaml").read_text())
+    for data, name in [(body, "Deposit"), (receipt, "Request")]:
+        jsonschema.validate(
+            data,
+            {"$ref": "#/components/schemas/" + name, "components": spec["components"]},
+        )
+    assert receipt["state"] == "exchanged" and receipt["cardId"] is None
+    assert receipt["afterCents"] == 4775 and receipt["revision"] == 2
+    assert b(path, cash(b, amountCents=600), k=key).status_code == 409
+    assert b(path, body).json["code"] == "stale"
+    assert b(api + "/requests/" + receipt["requestId"]).json == receipt
+    assert (
+        b(
+            api + "/requests/" + receipt["requestId"] + "/reverse", {"reason": "test"}
+        ).status_code
+        == 409
+    )
+    first, second = b(api + "/family").json["children"]
+    assert first["unresolved"] is None and first["accounts"][0]["balanceCents"] == 4775
+    assert second["accounts"][0]["balanceCents"] == 100
+    with transaction(b.db) as db:
+        (row,) = db.execute("SELECT * FROM journal WHERE kind='deposit'")
+        assert (
+            row["actor"] == b.owner and row["card"] is None and row["reason"] == "Prize"
+        )
+        assert int(row["units"]) == 525 * UNIT
+        ledger = Ledger(db, start + 3600)
+        ledger.catch_up()
+        ledger.catch_up()
+        expected = 4775 * UNIT
+        assert ledger.units(b.cid, "spend") == expected + Ledger.interest(expected, 200)
+
+
+def test_concurrent_parent_confirmations(bank):
+    b = bank
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: b(api + "/deposits", cash(b)), range(2)))
+    assert sorted(r.status_code for r in results) == [201, 409]
+    assert b(api + "/family").json["children"][0]["accounts"][0]["balanceCents"] == 4775
+
+
+def test_deposit_with_card(bank):
+    b, path = bank, api + "/deposits"
+    f = enroll(b)
+    child = b(api + "/family").json["children"][0]
+    body = cash(b, revision=child["revision"], account="give")
+    assert b(path, body).json["afterCents"] == 700
+    assert send(b, f("sync", lastRevision=0))["accounts"][2]["balanceCents"] == 700
+    q = quote(b).json
+    assert b(path, cash(b, revision=q["revision"])).json["code"] == "unresolved"
+    raw = b(api + "/card/exchange", f("sync", lastRevision=0)).data
+    send(b, decision(f, raw))
+    assert b(path, cash(b, revision=q["revision"] + 1)).json["code"] == "unresolved"
+
+
 def test_wire(bank):
     b = bank
     f = enroll(b)
@@ -334,6 +421,7 @@ def test_two_parents(bank):
         return b(*args, **kwargs, user=peer, access=s["access_token"])
 
     assert other(api + "/family").status_code == 403
+    assert other(api + "/deposits", cash(b)).status_code == 403
     assert (
         other(api + "/invitations/accept", dict(token=grant)).json["role"] == "parent"
     )
@@ -362,6 +450,7 @@ def test_two_parents(bank):
     assert sorted(r.status_code for r in results[:2]) == [201, 409]
     assert results[2].status_code == 201
     loser = b if results[0].status_code == 409 else other
+    winner = other if loser == b else b
     for f in (first, second):
         offer = b(api + "/card/exchange", f("sync", lastRevision=0)).data
         receipt = send(b, decision(f, offer))
@@ -372,10 +461,20 @@ def test_two_parents(bank):
                 ).status_code
                 == 403
             )
+            assert (
+                winner(
+                    api + "/requests/" + receipt["requestId"] + "/exchange", {}
+                ).status_code
+                == 200
+            )
     assert [
         c["accounts"][0]["balanceCents"]
         for c in other(api + "/family").json["children"]
     ] == [4373, 223]
+    revision = other(api + "/family").json["children"][0]["revision"]
+    assert (
+        other(api + "/deposits", cash(b, revision=revision)).json["afterCents"] == 4898
+    )
     assert b(api + "/sessions/" + s["sessionId"], method="DELETE").status_code == 204
     assert other(api + "/family").status_code == 401
     assert deposit(other, b.cid).status_code == 401

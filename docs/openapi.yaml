@@ -33,6 +33,42 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /deposits:
+    post:
+      operationId: recordDeposit
+      summary: A signed-in parent confirms cash already received
+      description: >
+        Credits the chosen account immediately and returns an exchanged receipt with
+        cardId null. Retry the identical body with the same key if the response is lost.
+        A new submission against an old child revision is rejected.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, format: uuid}
+      - in: header
+        name: X-CSRF-Token
+        description: Mandatory with cookie authentication.
+        schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Deposit'
+      responses:
+        '201':
+          description: Deposit recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        default:
+          description: Check the account and refresh stale balances before reviewing a new deposit.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /requests:
     post:
       operationId: quote
@@ -589,6 +625,17 @@ components:
       name: __Host-pf
       description: Secure HttpOnly SameSite cookie. Writes also require CSRF header.
   schemas:
+    Deposit:
+      type: object
+      additionalProperties: false
+      required: [childId, account, amountCents, revision, cashReceived, note]
+      properties:
+        childId: {type: string, format: uuid}
+        account: {type: string, enum: [spend, grow, give]}
+        amountCents: {type: integer, minimum: 1, maximum: 999999}
+        revision: {type: integer, minimum: 1, maximum: 999999999}
+        cashReceived: {const: true}
+        note: {type: string, maxLength: 160}
     NewRequest:
       type: object
       additionalProperties: false
@@ -663,7 +710,8 @@ components:
           type: string
           format: uuid
         cardId:
-          type: string
+          type: [string, 'null']
+          description: Null for deposits confirmed directly by a parent.
           format: uuid
         revision:
           type: integer

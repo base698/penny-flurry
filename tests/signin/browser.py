@@ -2,6 +2,7 @@ import json
 import subprocess
 import tempfile
 from pathlib import Path
+from uuid import uuid4
 
 from playwright.sync_api import sync_playwright
 
@@ -112,6 +113,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
 
         def call(path, body=None, token=None):
             h = {"Tailscale-User-Login": cfg["owner"]}
+            if body and token:
+                h["Idempotency-Key"] = str(uuid4())
             if token:
                 h["Authorization"] = "Bearer " + token
             return client.open(
@@ -132,7 +135,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         give(f.json)
         for c in f.json["children"]:
             give(call("api/v1/children/" + c["childId"] + "/details", token=token).json)
+        deposit = call("api/v1/deposits", json.loads(receive()), token)
+        assert deposit.status_code == 201 and deposit.json["cardId"] is None
+        assert deposit.json["account"] == "grow" and deposit.json["afterCents"] == 2375
+        give(deposit.json)
         assert receive() == "ok"
+        print("Swift deposit body and receipt verified without a card")
         refresh = dict(
             client_id=grant["client_id"],
             grant_type="refresh_token",
@@ -156,6 +164,20 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.click("#settings")
     assert page.get_by_text("Create code").count() == 0
     print("Second parent acceptance OK")
+    page.click(".close")
+    page.locator("[data-act=deposit]").first.click()
+    page.fill("input[name=amount]", "4.25")
+    page.fill("input[name=note]", "Game prize")
+    assert "$16.75" in page.inner_text("#preview")
+    page.once("dialog", lambda prompt: prompt.dismiss())
+    page.get_by_text("Confirm deposit").click()
+    assert page.locator("dialog").is_visible()
+    page.once("dialog", lambda prompt: prompt.accept())
+    page.get_by_text("Confirm deposit").click()
+    page.locator("#activity").get_by_text("Game prize").wait_for()
+    assert "$16.75" in page.locator("article").first.inner_text()
+    assert page.locator("[data-act=deposit]").count() == 2
+    print("Parent cash deposit and cancel without a card OK")
     browser.close()
     print(
         "Swift parent login, PKCE, signed identity, account decoding and replay checks passed"

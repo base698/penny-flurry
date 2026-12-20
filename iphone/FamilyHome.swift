@@ -150,7 +150,7 @@ struct FamilyHome: View {
                     client.online == false
                         ? "Turn on Tailscale to reach your practice accounts."
                         : client.saved
-                            ? "Unlock to check balances and preview a deposit or withdrawal."
+                            ? "Unlock to check balances, record a deposit or request a withdrawal."
                             : "Use your parent passkey to see both kids’ practice accounts. You can create one when you sign in."
                 )
                 .font(.body).foregroundStyle(ink.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
@@ -177,6 +177,22 @@ struct FamilyHome: View {
     }
 
     @ViewBuilder private func book(_ family: Family, _ child: Child, _ details: Details) -> some View {
+        balances(family, child, details)
+        actions(family, child, details)
+        if let r = client.depositReceipt, r.childId == child.id {
+            let summary = "Deposited \(money(r.amountCents)) in \(r.account.capitalized) · Receipt \(r.receiptId.prefix(8))"
+            Label(summary, systemImage: "checkmark.circle.fill")
+                .font(.subheadline.bold()).foregroundStyle(pine)
+        }
+        RecentActivity(entries: Array(details.history.prefix(6)))
+        HStack {
+            if let date = client.synced { Text("Synced " + date.formatted(date: .omitted, time: .shortened)) }
+            Spacer()
+            Button("Sign out") { Task { await client.signOut() } }
+        }.font(.footnote.weight(.medium))
+    }
+
+    @ViewBuilder private func balances(_ family: Family, _ child: Child, _ details: Details) -> some View {
         HStack {
             ForEach(family.children) { kid in
                 Button {
@@ -228,11 +244,14 @@ struct FamilyHome: View {
             }
             Divider()
             Label(
-                details.cardId == nil ? "Waiting for M5StickS3" : "Card paired",
+                details.cardId == nil ? "Only withdrawals need a card" : "Card paired",
                 systemImage: "rectangle.connected.to.line.below"
             )
             .font(.footnote.bold()).padding(14)
         }.background(.white).clipShape(RoundedRectangle(cornerRadius: 25))
+    }
+
+    @ViewBuilder private func actions(_ family: Family, _ child: Child, _ details: Details) -> some View {
         if let q = child.unresolved {
             VStack(spacing: 10) {
                 Text(q.direction.capitalized + " " + money(q.amountCents) + " · " + q.account.capitalized)
@@ -270,28 +289,73 @@ struct FamilyHome: View {
                     Label("Withdraw", systemImage: "minus")
                 }.buttonStyle(BigButton(dark: false))
             }.sheet(item: $action) { choice in
-                PreviewExchange(child: child, paired: details.cardId != nil, action: choice) { jar, cents in
+                PreviewExchange(child: child, paired: details.cardId != nil, action: choice) { entry in
                     action = nil
-                    Task { await client.quote(child, jar: jar, action: choice, cents: cents) }
+                    Task {
+                        switch entry {
+                        case .deposit(let deposit): await client.deposit(deposit)
+                        case .withdraw(let jar, let cents): await client.withdraw(child, jar: jar, cents: cents)
+                        }
+                    }
                 }
             }
         }
-        HStack {
-            if let date = client.synced { Text("Synced " + date.formatted(date: .omitted, time: .shortened)) }
-            Spacer()
-            Button("Sign out") { Task { await client.signOut() } }
-        }.font(.footnote.weight(.medium))
     }
 }
 
-private struct PreviewExchange: View {
+private struct RecentActivity: View {
+    let entries: [Details.Entry]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Recent activity").font(.headline)
+            ForEach(entries.indices, id: \.self) { index in
+                let row = entries[index]
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(row.kind.capitalized + " · " + row.account.capitalized)
+                        Text(row.day).font(.caption).foregroundStyle(.secondary)
+                        if row.kind == "deposit" && !row.reason.isEmpty {
+                            Text(row.reason).font(.footnote)
+                        }
+                    }
+                    Spacer()
+                    Text(row.kind.hasPrefix("interest")
+                        ? row.cents.formatted(.number.precision(.fractionLength(0...4))) + "¢"
+                        : (row.cents < 0 ? "−" : "") + money(Int(abs(row.cents))))
+                        .monospacedDigit().bold()
+                }.font(.subheadline)
+            }
+            Text("Daily interest carries forward, including fractions of a cent.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.padding(18).background(.white, in: RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+struct PreviewExchange: View {
+    enum Submission {
+        case deposit(CashDeposit)
+        case withdraw(Account, Int)
+    }
     let child: Child
     let paired: Bool
     let action: Action
-    let submit: (Account, Int) -> Void
+    let submit: (Submission) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var selected = "spend"
-    @State private var amount = "5"
+    @State private var selected: String
+    @State private var amount = ""
+    @State private var note = ""
+    @State private var review: CashDeposit?
+
+    init(child: Child, paired: Bool, action: Action, account: String = "spend",
+         submit: @escaping (Submission) -> Void) {
+        self.child = child
+        self.paired = paired
+        self.action = action
+        self.submit = submit
+        _selected = State(initialValue: account)
+    }
+
     private var cents: Int? {
         let input = amount.replacingOccurrences(of: ",", with: ".")
         guard input.wholeMatch(of: #/[0-9]{1,4}(\.[0-9]{1,2})?/#) != nil,
@@ -335,8 +399,17 @@ private struct PreviewExchange: View {
                             }.padding(20).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(
                                 .white
                             ).background(pine, in: RoundedRectangle(cornerRadius: 18))
-                            if paired {
-                                Button("Request card approval") { submit(jar, cents) }.buttonStyle(
+                            if action == .deposit {
+                                TextField("Note (optional)", text: $note).textFieldStyle(.roundedBorder)
+                                if note.unicodeScalars.count > 160 {
+                                    Text("Use up to 160 characters.").font(.footnote).foregroundStyle(.red)
+                                }
+                                Button("Review deposit") {
+                                    review = CashDeposit(child: child, jar: jar, cents: cents,
+                                        note: note.trimmingCharacters(in: .whitespacesAndNewlines))
+                                }.buttonStyle(BigButton()).disabled(note.unicodeScalars.count > 160)
+                            } else if paired {
+                                Button("Request card approval") { submit(.withdraw(jar, cents)) }.buttonStyle(
                                     BigButton())
                             } else {
                                 Label(
@@ -352,6 +425,17 @@ private struct PreviewExchange: View {
                 }.padding(20)
             }.scrollDismissesKeyboard(.interactively).background(paper.ignoresSafeArea()).foregroundStyle(ink)
                 .navigationTitle(action.rawValue).toolbar { Button("Done") { dismiss() } }
+                .alert(
+                    "Confirm cash received",
+                    isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } }),
+                    presenting: review
+                ) { deposit in
+                    Button("I received " + money(deposit.cents)) { submit(.deposit(deposit)) }
+                    Button("Cancel", role: .cancel) {}
+                } message: { deposit in
+                    Text("Add " + money(deposit.cents) + " to " + deposit.child.displayName
+                        + " · " + deposit.jar.id.capitalized + " immediately?")
+                }
         }
     }
 }

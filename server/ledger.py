@@ -441,11 +441,7 @@ class Ledger:
         number(after)
         return before, after
 
-    def quote(self, actor, body):
-        fields(body, "childId", "account", "direction", "amountCents")
-        c, j, d, a = (
-            body[k] for k in ("childId", "account", "direction", "amountCents")
-        )
+    def available_child(self, c):
         child = self.child(c)
         if child["unresolved"]:
             raise Problem(
@@ -454,6 +450,66 @@ class Ledger:
                 "Finish the current exchange first.",
                 existingRequestId=child["unresolved"]["requestId"],
             )
+        return child
+
+    def deposit(self, actor, body):
+        """An adult has already received the cash. No outstanding handoff or card."""
+        fields(
+            body,
+            "childId",
+            "account",
+            "amountCents",
+            "revision",
+            "cashReceived",
+            "note",
+        )
+        check(body["cashReceived"] is True, "Confirm receipt of the cash first.")
+        check(
+            isinstance(body["note"], str) and len(body["note"]) <= 160,
+            "Check the deposit note.",
+        )
+        c, j, amount = body["childId"], body["account"], body["amountCents"]
+        child = self.available_child(c)
+        revision = number(body["revision"], 1)
+        check(
+            revision == child["revision"],
+            "Balance changed. Refresh and check recent activity.",
+            "stale",
+            409,
+        )
+        before, after = self.validate(c, j, "deposit", amount)
+        rid, receipt = uid(), uid()
+        self.sql(
+            """INSERT INTO requests(id,child,actor,jar,direction,amount,before,after,rev,
+                state,created,expiry,receipt,posted,posted_rev)
+                VALUES(?,?,?,?,'deposit',?,?,?,?,'exchanged',?,?,?,?,?)""",
+            rid,
+            c,
+            actor,
+            j,
+            amount,
+            before,
+            after,
+            revision,
+            self.now,
+            self.now,
+            receipt,
+            self.now,
+            revision + 1,
+        )
+        self.entry(
+            c, j, amount * UNIT, "deposit", actor, req=rid, reason=body["note"].strip()
+        )
+        self.bump(c)
+        self.event(actor, "cash_received", rid)
+        return self.request(rid)
+
+    def quote(self, actor, body):
+        fields(body, "childId", "account", "direction", "amountCents")
+        c, j, d, a = (
+            body[k] for k in ("childId", "account", "direction", "amountCents")
+        )
+        child = self.available_child(c)
         before, after = self.validate(c, j, d, a)
         card = self.sql(
             "SELECT id FROM cards WHERE child=? AND revoked IS NULL", c

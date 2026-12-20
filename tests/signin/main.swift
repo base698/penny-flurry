@@ -28,5 +28,11 @@ precondition(family.actorId == actor && family.children.count == 2)
 for child in family.children {
     let details: Details = try receive()
     precondition(child.total == 3750 && details.cardId == nil && details.rehearsal)
+    precondition(!details.history.isEmpty)
 }
+let child = family.children[1]
+let deposit = CashDeposit(child: child, jar: child.accounts[1], cents: 125, note: "Practice prize")
+output(String(decoding: try JSONSerialization.data(withJSONObject: deposit.body), as: UTF8.self))
+let receipt: CashDeposit.Receipt = try receive()
+precondition(deposit.matches(receipt))
 output("ok")

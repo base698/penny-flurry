@@ -2,7 +2,7 @@
 
 Use a Linux Pi with Python 3.13, systemd user services and Tailscale Serve. The iPhone and dashboard talk to the same SQLite journal. The phone needs Tailscale for the configured Pi, including away from home. The stick has no tailnet credentials.
 
-Keep this installation in practice mode. Opening entries, interest, reversals and receipts persist. No bank integration, scheduled allowance or cash funding is enabled. Keep private configuration, signing keys, the database and backups outside the checkout.
+Keep this installation in practice mode. Opening entries, interest, reversals and receipts persist. The ledger records practice amounts. It has no bank integration or scheduled allowance. Keep private configuration, signing keys, the database and backups outside the checkout.
 
 ## Set up the Pi
 
@@ -68,7 +68,8 @@ Select PocketBank, your development team, a unique private bundle identifier and
 
 - Each account compounds on every closed family date at its dated annual rate divided by 365. The midnight timer and the next API read catch up missed dates. Internal balances retain twelve fractional places per cent. The app displays whole spendable cents. The Grow withdrawal clock counts exactly 30 days by default.
 - Use **Manage account** to set a pet, enter an optional dated external balance or edit future rates and withdrawal windows. The external balance is display-only. The default replacement fee is zero. Reporting a lost card revokes its key and cancels pending offers.
-- Both screens can preview an amount without pairing. A paired card must sign a current server offer before any posting. The dashboard exposes the manual enrollment steps for a future USB utility. A card publishes its P-256 public key as base64 DER SubjectPublicKeyInfo. Compare the lowercase SHA-256 hex fingerprint of the DER bytes. The card signs the ASCII bytes of **PF-1 enrollment**, a zero byte and the decoded grant using ES256. Return the unpadded base64url signature (32-byte r followed by 32-byte s). The first 16 grant bytes are the assigned UUID. Verify the Pi signing key separately at provisioning.
+- **Record a deposit** on the iPhone or dashboard. Select the child, tap **Deposit**, pick Spend, Grow or Give, enter the amount and add an optional note. Check the new balance, then confirm receipt of the cash. Either signed-in parent can do this without the child or a paired card. A completed receipt and journal entry appear immediately. If the connection drops, refresh and check **Recent activity** before starting another deposit. Finish outstanding exchanges first.
+- **Withdrawals** require a paired card to sign a current offer. Both screens can preview a withdrawal before pairing. The dashboard exposes the manual enrollment steps for a future USB utility. A card publishes its P-256 public key as base64 DER SubjectPublicKeyInfo. Compare the lowercase SHA-256 hex fingerprint of the DER bytes. The card signs the ASCII bytes of **PF-1 enrollment**, a zero byte and the decoded grant using ES256. Return the unpadded base64url signature (32-byte r followed by 32-byte s). The first 16 grant bytes are the assigned UUID. Verify the Pi signing key separately at provisioning.
 - The dashboard and phone use a first-party passkey issuer on the Pi. The mobile flow uses the system browser, a one-use authorization code with PKCE S256, state, nonce and a pinned ES256 ID token. It uses a small JSON token endpoint, without external provider discovery. Access expires after ten minutes. Device-only refresh credentials rotate and expire after 30 idle days. The browser cookie is named **__Secure-pf**, scoped to **/bank**, with Secure, HttpOnly and SameSite Strict. This differs from the root-scoped cookie in the reviewed draft because other apps share the host. Browser writes require origin and CSRF checks.
 - The signed COSE exchange currently runs through the authenticated parent API. There is no direct LAN card listener yet. The phone's diagnostic BLE echo cannot carry a ledger approval. Validate the separate card-only TLS listener, firmware, signed Bluetooth relay and both devices together before considering real cash.
 
@@ -91,6 +92,8 @@ systemctl --user start penny-flurry-backup.service
 systemctl --user list-timers 'penny-flurry*'
 ~~~
 
+The daily job runs at 00:10 America/New_York and catches up after downtime. After a failure it retries twice at ten-minute intervals. Check the last result with `systemctl --user show penny-flurry-backup.service -p Result -p ExecMainExitTimestamp`.
+
 The service takes a consistent SQLite snapshot and encrypts it with the Pi keys and configuration in an authenticated AES-GCM envelope. Snapshots accumulate in the PennyFlurry directory. Monitor capacity and set retention for the share.
 
 Test restore on a trusted machine into a **new private directory**. The restored directory contains signing keys and household data.
@@ -110,4 +113,4 @@ make bank-test PYTHON=.build/bank/bin/python
 make signin-test PYTHON=.build/bank/bin/python
 ~~~
 
-The sign-in test needs macOS, Swift and Chrome. It uses a virtual authenticator with intercepted requests for a disposable household. It exercises the real Swift verifier, code replay rejection, token rotation, login, invitations, account decoding and a profile edit. Run the [other checks](checks.md) separately.
+The sign-in test needs macOS, Swift and Chrome. It uses a virtual authenticator with intercepted requests for a disposable household. It exercises the real Swift verifier, code replay rejection, token rotation, login, invitations, account decoding, a profile edit, Swift deposit receipts and mobile dashboard deposits. Run the [other checks](checks.md) separately.

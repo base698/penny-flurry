@@ -20,7 +20,7 @@ Penny Flurry is an open-source family allowance project. A parent counts the cas
 3. Try a short tap. Nothing happens. Hold for two seconds instead.
 4. Check the practice receipt, then tap **Cash exchanged**.
 
-The offline demo never touches your home ledger. All screenshots use fictional accounts.
+For a deposit, pick the account, enter the amount and tap **Review deposit**. Only the parent confirms receipt. The offline demo never touches your home ledger. All screenshots use fictional accounts.
 
 <br clear="right">
 
@@ -33,7 +33,7 @@ The offline demo never touches your home ledger. All screenshots use fictional a
 
 [Set up a private Raspberry Pi](docs/home.md) to keep a journal across restarts. Sign in with a passkey on the dashboard or in the iPhone app. A second parent can join with a private invitation. Edit a pet, schedule a rate change or preview a withdrawal while you wait for the sticks.
 
-**Practice only.** No real money moves. The server checks signatures from simulated PF-1 cards in tests. A phone alone cannot confirm a transaction. Hardware firmware, direct Wi-Fi, the signed Bluetooth relay, automatic replacement fees and TestFlight are still ahead.
+**Practice only.** No real money moves. The server checks signatures from simulated PF-1 cards in tests. A signed-in parent can record a deposit from the phone or dashboard. Withdrawals still require a card signature. Hardware firmware, direct Wi-Fi, the signed Bluetooth relay, automatic replacement fees and TestFlight are still ahead.
 
 ## Three places for a dollar
 

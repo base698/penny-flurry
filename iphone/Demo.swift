@@ -50,7 +50,16 @@ struct Demo {
         return nil
     }
 
+    mutating func receive(child: Int, jar: Jar, cents: Int, now: Date) {
+        guard problem(child: child, jar: jar, action: .deposit, cents: cents, now: now) == nil else { return }
+        let deposit = Ticket(child: child, jar: jar, action: .deposit, amount: cents,
+                             before: amounts[child][jar, default: 0], expiry: now)
+        amounts[child][jar] = deposit.after
+        last = deposit
+    }
+
     mutating func start(child: Int, jar: Jar, action: Action, cents: Int, now: Date) {
+        guard action == .withdraw else { return }
         guard problem(child: child, jar: jar, action: action, cents: cents, now: now) == nil else { return }
         pending = Ticket(child: child, jar: jar, action: action, amount: cents,
                          before: amounts[child][jar, default: 0], expiry: now.addingTimeInterval(90))

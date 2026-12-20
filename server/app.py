@@ -262,6 +262,11 @@ def change(ledger, p, method, parts, body):
         check(owner, "Owner access required.", "role", 403)
 
     match method, parts:
+        case "POST", ["deposits"]:
+            check(
+                p["role"] in ("owner", "parent"), "Parent access required.", "role", 403
+            )
+            return ledger.deposit(actor, body), 201
         case "POST", ["requests"]:
             return ledger.quote(actor, body), 201
         case "POST", ["requests", rid, action] if action in (

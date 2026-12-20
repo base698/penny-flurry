@@ -5,7 +5,7 @@ This is the release checklist for future live components. The automated tests co
 | Test | Expected behavior |
 | --- | --- |
 | Approve the example in the API | The card shows Spend, withdraw $5.00, $42.50 → $37.50. One two-second hold produces a single receipt. The initiator sees “Give $5.00”. |
-| Deposit 123 cents on a $10 balance | $11.23 and “Collect $1.23”. A dollar float, zero, negative amount, unknown account or excessive withdrawal fails. |
+| Parent confirms 123 cents received on a $10 balance | $11.23 with one completed receipt, even without a paired card. Reject an unconfirmed deposit, stale revision, float, zero, negative amount or unknown account. A retry with the same key returns the original receipt. |
 | Other parent starts at the same time | Exactly one request for this child. The loser gets 409 and the current request ID. Neither parent can claim that the other handed out cash. |
 | Other child or card | A substituted card ID, request ID, amount, direction, decision digest, expired nonce, signature or key must never post. |
 | Disconnect after hold | Recover the same ID from either route. Return the same receipt or status, even after a restart. Do not direct a second cash payment. |

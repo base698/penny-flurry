@@ -131,10 +131,31 @@ struct Home: View {
             }.padding(.horizontal, 20).padding(.vertical, 12)
         }.background(paper.ignoresSafeArea()).foregroundStyle(ink)
             .sheet(item: $selection, onDismiss: { demo.cancel() }) { action in
-                Exchange(demo: $demo, child: child, jar: jar, action: action).interactiveDismissDisabled()
+                if action == .deposit {
+                    PreviewExchange(child: previewChild, paired: false, action: .deposit,
+                                    account: jar.rawValue.lowercased()) { entry in
+                        guard case .deposit(let deposit) = entry,
+                              let target = Jar(rawValue: deposit.jar.id.capitalized) else { return }
+                        demo.receive(child: child, jar: target, cents: deposit.cents, now: Date())
+                        jar = target
+                        selection = nil
+                    }
+                } else {
+                    Withdrawal(demo: $demo, child: child, jar: jar).interactiveDismissDisabled()
+                }
             }.sheet(isPresented: $showRadio) {
                 RadioPanel(radio: radio).presentationDetents([.medium, .large])
             }
+    }
+
+    private var previewChild: Child {
+        let accounts = Jar.allCases.map { item in
+            Account(account: item.rawValue.lowercased(), balanceCents: demo.amounts[child][item, default: 0],
+                    annualBps: item.rate * 100, windowSeconds: item == .grow ? 30 * 86400 : 0,
+                    donationsOnly: item == .give, nextWithdrawalAt: nil)
+        }
+        return Child(childId: String(child), displayName: names[child], revision: 1,
+                     accounts: accounts, unresolved: nil)
     }
 }
 
@@ -156,11 +177,11 @@ private struct RadioPanel: View {
     }
 }
 
-private struct Exchange: View {
+private struct Withdrawal: View {
     @Binding var demo: Demo
     let child: Int
     let jar: Jar
-    let action: Action
+    let action = Action.withdraw
     @State private var cents = 0
     @State private var clock = Date()
     @State private var held: Date?
@@ -178,14 +199,14 @@ private struct Exchange: View {
                 if let t = demo.receipt {
                     Image(systemName: "checkmark.seal.fill").font(.largeTitle).foregroundStyle(pine)
                     Text("Practice receipt").font(.title.bold())
-                    Text((action == .deposit ? "Collect " : "Give ") + money(t.amount)).font(.largeTitle.bold())
+                    Text("Give " + money(t.amount)).font(.largeTitle.bold())
                     Text("New " + jar.rawValue + " balance · " + money(t.after))
                     Text("Demo only. Skip the actual cash.").foregroundStyle(.secondary)
                     Button("Cash exchanged") { demo.exchanged(); dismiss() }.buttonStyle(BigButton())
                 } else if let t = demo.pending {
                     Pet(index: child).frame(width: 84, height: 72)
                     Text("SIMULATED CARD").font(.caption.bold()).tracking(2)
-                    Text((action == .deposit ? "Put in " : "Take out ") + money(t.amount) + "?")
+                    Text("Take out " + money(t.amount) + "?")
                         .font(.largeTitle.bold()).minimumScaleFactor(0.6).lineLimit(1)
                     Text(money(t.before) + " → " + money(t.after)).font(.title2.monospacedDigit())
                     Text("Expires in " + String(max(0, Int(ceil(t.expiry.timeIntervalSince(clock))))) + "s").foregroundStyle(.secondary)
@@ -224,7 +245,7 @@ private struct Exchange: View {
                         }
                     }
                     let issue = demo.problem(child: child, jar: jar, action: action, cents: cents, now: clock)
-                    Text(expired ? "Expired. Nothing changed." : (issue ?? "New balance · " + money(demo.amounts[child][jar, default:0] + (action == .deposit ? cents : -cents))))
+                    Text(expired ? "Expired. Nothing changed." : (issue ?? "New balance · " + money(demo.amounts[child][jar, default:0] - cents)))
                         .font(.subheadline).multilineTextAlignment(.center)
                     Button("Preview on card") {
                         expired = false

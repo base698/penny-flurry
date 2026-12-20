@@ -6,6 +6,7 @@ struct Family: Decodable {
 }
 struct Child: Decodable, Identifiable {
     let childId, displayName: String
+    let revision: Int
     let accounts: [Account]
     let unresolved: LedgerExchange?
     var id: String { childId }
@@ -35,9 +36,38 @@ struct Details: Decodable {
         let external: Snapshot?
     }
     let profile: Profile
+    struct Entry: Decodable {
+        let kind, account, day, reason: String
+        let cents: Double
+    }
+    let history: [Entry]
     let rehearsal: Bool
     let cardId: String?
     var pet: Int { profile.species == "dragon" ? 2 : profile.species == "frog" ? 1 : 0 }
+}
+struct CashDeposit {
+    let child: Child
+    let jar: Account
+    let cents: Int
+    let note: String
+
+    var body: [String: Any] {
+        [
+            "childId": child.id, "account": jar.id, "amountCents": cents,
+            "revision": child.revision, "cashReceived": true, "note": note,
+        ]
+    }
+
+    struct Receipt: Decodable {
+        let receiptId, childId, account, direction, state: String
+        let amountCents, afterCents: Int
+    }
+
+    func matches(_ receipt: Receipt) -> Bool {
+        receipt.childId == child.id && receipt.account == jar.id && receipt.amountCents == cents
+            && receipt.direction == "deposit" && receipt.state == "exchanged"
+            && receipt.afterCents == jar.balanceCents + cents
+    }
 }
 struct LedgerExchange: Decodable {
     let requestId, initiatorId, account, direction, state: String

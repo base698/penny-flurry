@@ -23,6 +23,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     @Published private(set) var synced: Date?
     @Published private(set) var online: Bool?
     @Published private(set) var busy = false
+    @Published private(set) var depositReceipt: CashDeposit.Receipt?
     @Published var message: String?
 
     init(endpoint: Endpoint) {
@@ -87,6 +88,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         family = nil
         details = [:]
         access = nil
+        depositReceipt = nil
         synced = nil
         message = nil
     }
@@ -200,13 +202,39 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
             try await fetch()
         }
     }
-    func quote(_ child: Child, jar: Account, action: Action, cents: Int) async {
+    func deposit(_ deposit: CashDeposit) async {
+        await perform {
+            depositReceipt = nil
+            try await renew()
+            do {
+                let receipt: CashDeposit.Receipt = try await read("api/v1/deposits", body: deposit.body)
+                guard deposit.matches(receipt) else { throw LoginIssue.verification }
+                guard !locked else { return }
+                depositReceipt = receipt
+            } catch LoginIssue.expired {
+                throw LoginIssue.expired
+            } catch {
+                // Never resubmit after an uncertain response. Reload the immutable activity.
+                try? await fetch()
+                guard !locked else { return }
+                if case LoginIssue.server(let reason) = error {
+                    message = reason
+                } else {
+                    message = "Couldn’t verify the deposit. Refresh and check recent activity before trying again."
+                }
+                return
+            }
+            try await fetch()
+        }
+    }
+
+    func withdraw(_ child: Child, jar: Account, cents: Int) async {
         guard details[child.id]?.cardId != nil else { return }
         await change(
             "",
             [
                 "childId": child.id, "account": jar.account,
-                "direction": action.rawValue.lowercased(), "amountCents": cents,
+                "direction": "withdraw", "amountCents": cents,
             ])
     }
     func cancel(_ q: LedgerExchange) async { await change("/\(q.requestId)/cancel", [:]) }

@@ -6,10 +6,10 @@
 
 | Decision | Proposed default | Reason |
 | --- | --- | --- |
-| Who can move money? | Two individual parents may start exchanges for either child. Only the assigned card can confirm. | A sibling, a phone alone or a found card cannot post a transaction. |
+| Who can move money? | Either signed-in parent may record cash received for either child. A withdrawal requires the assigned card. | The parent can accept cash without the child carrying a device. A found card alone cannot debit an account. |
 | How do we sign in? | Each parent has their own passkey. Invite the second parent once. Face ID or device passcode unlocks an existing phone session. | A lost phone can be revoked independently. |
 | What does the child's PIN protect? | Optional four digits, enabled per child during setup. Try it with both kids before making it mandatory. | Hides the balance on a lost card. The two-button interaction may feel slow. |
-| When does money move? | The server posts on confirmed approval. Hand over cash once the parent sees the receipt. Acknowledge the physical exchange separately. | A dropped connection cannot trigger a second debit. |
+| When does money move? | Deposits post when the parent confirms cash received. For withdrawals, wait for the signed receipt, give the cash and acknowledge the exchange. | A dropped connection cannot trigger a second debit. |
 | How does it connect? | Direct Wi-Fi at home. Bluetooth via an authenticated parent phone and Tailscale away. Offline reads and play only. | No tailnet credential on a card and one consistent ledger. |
 
 ## Walk through a $5 withdrawal
@@ -17,8 +17,12 @@
 1. A parent signs in, picks Maple → Spend → Withdraw → $5.00. The server quotes **$42.50 → $37.50** and reserves the request slot for 90 seconds. It does not debit yet.
 2. The assigned card verifies the server offer. Wake and unlock it. It shows **Take out $5?**, Spend, before and after. Release all buttons. Hold Confirm for two seconds or press Next to decline.
 3. The card signs its decision. The Pi checks identity, ownership, validity, limits and balance again inside one write transaction. One journal entry and one durable receipt are committed together. Both parents see the same receipt and which parent initiated it.
-4. Only the initiating parent sees **Give $5**. The other sees **Cash with the other parent**. The initiator marks **Cash exchanged** once. A deposit reverses the instruction to **Collect $5**. Test only with pretend dollars first.
+4. Only the initiating parent sees **Give $5**. The other sees **Cash with the other parent**. The initiator marks **Cash exchanged** once. Test only with pretend dollars first.
 5. If a response disappears, recover the existing request by ID. A posted receipt can be recovered after 90 seconds. Neither phone should display a fresh cash instruction if physical handoff is uncertain. Show “Check whether cash changed hands” and reconcile with the initiating parent first.
+
+## Record cash received
+
+On the phone and dashboard, the parent checks the child, account and amount before confirming. A **POST /deposits** records a positive credit with an optional note and returns a completed receipt. It has no card ID and no pending handoff. The server rejects stale balance revisions and unresolved exchanges. An identical retry with the same idempotency key returns the same receipt. The signed card protocol remains available for existing clients.
 
 ## What the ledger promises
 

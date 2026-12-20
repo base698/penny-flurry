@@ -331,7 +331,7 @@ async function load() {
          ? `<button data-id="${i}" data-act="resolve" class="primary">${q.state === "requested" ? "Waiting for card" : "Check receipt"}</button>`
          : `<button data-id="${i}" data-act="deposit" class="primary">Deposit</button><button data-id="${i}" data-act="withdraw">Withdraw</button>`
      }</div>
-     <div class="paired"><span>${d.cardId ? "Card paired" : "Awaiting M5StickS3"}</span><button data-id="${i}" data-act="edit">Manage account</button></div>
+     <div class="paired"><span>${d.cardId ? "Card paired" : "Withdrawals need a card"}</span><button data-id="${i}" data-act="edit">Manage account</button></div>
      </div></article>`;
     })
     .join("");
@@ -344,7 +344,7 @@ async function load() {
     .map(
       (r) =>
         `<div class="row">${symbol(r.account)}<div><strong>${safe(r.child)} · ${title(r.account)}</strong>
-    <small>${r.kind === "opening" ? "Opening balance" : safe(r.kind)} · ${safe(r.day)}</small></div><b>${r.cents > 0 && r.cents < 1 ? "+" + r.cents.toFixed(3) + "¢" : money(r.cents)}</b></div>`,
+    <small>${r.kind === "opening" ? "Opening balance" : safe(r.kind)} · ${safe(r.day)}</small>${r.kind === "deposit" && r.reason ? "<small>" + safe(r.reason) + "</small>" : ""}</div><b>${r.cents > 0 && r.cents < 1 ? "+" + r.cents.toFixed(3) + "¢" : money(r.cents)}</b></div>`,
     )
     .join("");
 }
@@ -364,7 +364,10 @@ function formSave(fn) {
     if (btn.disabled) return;
     btn.disabled = true;
     try {
-      await fn(Object.fromEntries(new FormData(form)));
+      if ((await fn(Object.fromEntries(new FormData(form)))) === false) {
+        btn.disabled = false;
+        return;
+      }
       dialog.close();
       await load();
     } catch (e) {
@@ -375,10 +378,14 @@ function formSave(fn) {
 }
 function quote(c, direction) {
   const paired = details[c.childId].cardId;
+  const deposit = direction === "deposit";
   modal(`<h2>${direction === "deposit" ? "Deposit" : "Withdraw"} · ${safe(c.displayName)}</h2><form>
  <label>Account<select name="account">${c.accounts.map((a) => `<option value="${a.account}">${title(a.account)} · ${money(a.balanceCents)}</option>`).join("")}</select></label>
- ${field("Amount in dollars", "amount", "5.00", "text", 'inputmode="decimal" required')}<p id="preview"></p><p id="rule"></p>
- ${paired ? '<button class="primary" type="submit">Send to card</button>' : "<p>Preview only. Pair an M5StickS3 to request confirmation. This will leave the balance unchanged.</p>"}</form>`);
+ ${field("Amount in dollars", "amount", deposit ? "" : "5.00", "text", 'inputmode="decimal" required placeholder="0.00"')}<p id="preview"></p><p id="rule"></p>
+ ${deposit
+   ? field("Note (optional)", "note", "", "text", 'maxlength="160"') +
+     '<p>Confirm only after you receive the cash. This updates the balance immediately.</p><button type="submit" class="primary">Confirm deposit</button>'
+   : paired ? '<button class="primary" type="submit">Send to card</button>' : "<p>Preview only. Pair an M5StickS3 to request confirmation. This will leave the balance unchanged.</p>"}</form>`);
   const f = inside.querySelector("form");
   f.oninput = () => {
     const a = c.accounts.find((a) => a.account === f.account.value);
@@ -398,7 +405,7 @@ function quote(c, direction) {
           ? "Insufficient funds"
           : money(a.balanceCents) + " → " + money(after);
     $("#rule").textContent = rule(a);
-    if (paired)
+    if (deposit || paired)
       f.querySelector("button").disabled = !(
         valid &&
         amount >= 1 &&
@@ -408,7 +415,32 @@ function quote(c, direction) {
   };
   f.oninput();
   f.onsubmit = (e) => e.preventDefault();
-  if (paired)
+  if (deposit)
+    formSave(async (v) => {
+      const amount = cents(v.amount);
+      if (!confirm(`I received ${money(amount)} for ${c.displayName} · ${title(v.account)}. Record this deposit?`))
+        return false;
+      try {
+        const receipt = await call(api + "/deposits", {
+          childId: c.childId,
+          account: v.account,
+          amountCents: amount,
+          revision: c.revision,
+          cashReceived: true,
+          note: v.note.trim(),
+        });
+        notice(`Deposited ${money(amount)} · ${title(v.account)} balance ${money(receipt.afterCents)}`);
+      } catch (e) {
+        if (!e.code || e.code === "stale") {
+          dialog.close();
+          notice("Check recent activity before you try again.");
+          await load();
+          return false;
+        }
+        throw e;
+      }
+    });
+  else if (paired)
     formSave((v) =>
       call(api + "/requests", {
         childId: c.childId,

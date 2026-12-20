@@ -1,8 +1,13 @@
 [Unit]
 Description=Encrypted family ledger snapshot to the private backup share
+StartLimitIntervalSec=1h
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=10min
+TimeoutStartSec=5min
 EnvironmentFile=%h/.config/penny-flurry/backup.env
 WorkingDirectory=%h/.local/share/penny-flurry/current
 ExecStartPre=/usr/bin/test -d ${PF_BACKUPS}
