@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.0"
     GENERATE_INFOPLIST_FILE: YES
     MARKETING_VERSION: "0.2"
-    CURRENT_PROJECT_VERSION: "3"
+    CURRENT_PROJECT_VERSION: "4"
 targets:
   PocketBank:
     type: application
@@ -22,6 +22,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: org.pennyflurry.mobile
             CFBundleURLSchemes: [org.pennyflurry.mobile]
+        ITSAppUsesNonExemptEncryption: false
         NSFaceIDUsageDescription: Unlock your private Penny Flurry session to see your family accounts.
     sources:
       - path: iphone
