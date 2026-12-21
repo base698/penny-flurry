@@ -91,6 +91,11 @@ int request(uint32_t now, int jar, uint32_t amount, int deposit, int loseReply) 
   next = {jar, amount, before, before - amount, false};
   return 1;
 }
+int chime() {
+  bool on = card.chime;
+  card.chime = false;
+  return on;
+}
 int pending() {
   return queued || sent != Decision::None || card.pending || card.view == View::Review;
 }
@@ -116,6 +121,7 @@ uint16_t *frame(uint32_t now, int buttons, int tilt, int shake) {
         card.result(View::CheckReceipt, now);
     } else {
       card.result(sent == Decision::Accept ? View::Receipt : View::Declined, now);
+      card.chime = sent == Decision::Accept;
       sent = Decision::None;
     }
   }

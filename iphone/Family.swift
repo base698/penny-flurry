@@ -45,16 +45,21 @@ struct Details: Decodable {
     let cardId: String?
     var pet: Int { profile.species == "dragon" ? 2 : profile.species == "frog" ? 1 : 0 }
 }
+/// Cash a parent already received (deposit) or handed over (withdrawal, no card needed).
 struct CashDeposit {
     let child: Child
     let jar: Account
     let cents: Int
     let note: String
+    var withdraw = false
+
+    var path: String { withdraw ? "api/v1/withdrawals" : "api/v1/deposits" }
+    var after: Int { jar.balanceCents + (withdraw ? -cents : cents) }
 
     var body: [String: Any] {
         [
             "childId": child.id, "account": jar.id, "amountCents": cents,
-            "revision": child.revision, "cashReceived": true, "note": note,
+            "revision": child.revision, withdraw ? "cashGiven" : "cashReceived": true, "note": note,
         ]
     }
 
@@ -65,8 +70,8 @@ struct CashDeposit {
 
     func matches(_ receipt: Receipt) -> Bool {
         receipt.childId == child.id && receipt.account == jar.id && receipt.amountCents == cents
-            && receipt.direction == "deposit" && receipt.state == "exchanged"
-            && receipt.afterCents == jar.balanceCents + cents
+            && receipt.direction == (withdraw ? "withdraw" : "deposit") && receipt.state == "exchanged"
+            && receipt.afterCents == after
     }
 }
 struct LedgerExchange: Decodable {

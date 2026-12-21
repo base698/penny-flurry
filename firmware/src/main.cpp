@@ -262,11 +262,42 @@ bool cooldown() { return nvs.getBool("cooldown", false); }
 bool setCooldown(bool on) { return nvs.putBool("cooldown", on) == 1; }
 } // namespace pin
 } // namespace pf
+// A short rising jingle for a posted approval. Notes play from loop() without blocking.
+namespace jingle {
+struct Note {
+  uint16_t hz, ms;
+};
+constexpr Note song[] = {{1047, 90}, {1319, 90}, {1568, 90}, {2093, 220}, {0, 60}, {1568, 80}, {2093, 260}};
+int next = -1;
+uint32_t at = 0;
+void start(uint32_t now) {
+  if (!M5.Speaker.isEnabled() && !M5.Speaker.begin())
+    return;
+  M5.Speaker.setVolume(160);
+  next = 0;
+  at = now;
+}
+void tick(uint32_t now) {
+  if (next < 0 || int32_t(now - at) < 0)
+    return;
+  if (next == int(sizeof(song) / sizeof(song[0]))) {
+    if (!M5.Speaker.isPlaying()) {
+      M5.Speaker.end(); // Keep the amplifier off between songs.
+      next = -1;
+    }
+    return;
+  }
+  const Note &n = song[next++];
+  if (n.hz)
+    M5.Speaker.tone(n.hz, n.ms);
+  at = now + n.ms;
+}
+} // namespace jingle
 void setup() {
   ready = initialize();
   auto cfg = M5.config();
   cfg.fallback_board = m5::board_t::board_M5StickS3;
-  cfg.internal_spk = false;
+  cfg.internal_spk = true;
   cfg.internal_mic = false;
   cfg.internal_imu = true;
   M5.begin(cfg);
@@ -274,6 +305,7 @@ void setup() {
   M5.Display.setRotation(1);
   M5.Display.setSwapBytes(true);
   M5.Display.setBrightness(100);
+  M5.Speaker.end(); // Powered up only while the jingle plays.
   if (ready)
     card.start(millis());
   else
@@ -320,6 +352,11 @@ void loop() {
         session.disconnect(millis());
     }
   }
+  if (card.chime) {
+    card.chime = false;
+    jingle::start(now);
+  }
+  jingle::tick(now);
   if (now - lastPaint >= 33) {
     lastPaint = now;
     static bool dark = false;

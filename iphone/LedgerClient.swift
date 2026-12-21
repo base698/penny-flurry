@@ -79,7 +79,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func health() async {
         do {
             let s: [String: String] = try await read("health")
-            online = s["service"] == "penny-flurry" && s["mode"] == "practice" && s["protocol"] == "PF-1"
+            online = s["service"] == "penny-flurry" && s["protocol"] == "PF-1"
         } catch { online = false }
     }
 
@@ -172,7 +172,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
             guard
                 try await context.evaluatePolicy(
                     .deviceOwnerAuthentication,
-                    localizedReason: "View your family's practice ledger.")
+                    localizedReason: "View your family's ledger.")
             else { return }
             guard UIApplication.shared.applicationState != .background else { return }
             locked = false
@@ -207,7 +207,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
             depositReceipt = nil
             try await renew()
             do {
-                let receipt: CashDeposit.Receipt = try await read("api/v1/deposits", body: deposit.body)
+                let receipt: CashDeposit.Receipt = try await read(deposit.path, body: deposit.body)
                 guard deposit.matches(receipt) else { throw LoginIssue.verification }
                 guard !locked else { return }
                 depositReceipt = receipt
@@ -220,7 +220,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
                 if case LoginIssue.server(let reason) = error {
                     message = reason
                 } else {
-                    message = "Couldn’t verify the deposit. Refresh and check recent activity before trying again."
+                    message = "Couldn’t verify the entry. Refresh and check recent activity before trying again."
                 }
                 return
             }

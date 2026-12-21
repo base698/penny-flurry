@@ -454,19 +454,24 @@ class Ledger:
 
     def deposit(self, actor, body):
         """An adult has already received the cash. No outstanding handoff or card."""
-        fields(
-            body,
-            "childId",
-            "account",
-            "amountCents",
-            "revision",
-            "cashReceived",
-            "note",
+        return self.cash(actor, body, "deposit")
+
+    def withdraw(self, actor, body):
+        """An adult has already handed over the cash. Recorded without a card."""
+        return self.cash(actor, body, "withdraw")
+
+    def cash(self, actor, body, direction):
+        flag = "cashReceived" if direction == "deposit" else "cashGiven"
+        fields(body, "childId", "account", "amountCents", "revision", flag, "note")
+        check(
+            body[flag] is True,
+            "Confirm receipt of the cash first."
+            if direction == "deposit"
+            else "Confirm the cash was handed over first.",
         )
-        check(body["cashReceived"] is True, "Confirm receipt of the cash first.")
         check(
             isinstance(body["note"], str) and len(body["note"]) <= 160,
-            "Check the deposit note.",
+            "Check the note.",
         )
         c, j, amount = body["childId"], body["account"], body["amountCents"]
         child = self.available_child(c)
@@ -477,16 +482,17 @@ class Ledger:
             "stale",
             409,
         )
-        before, after = self.validate(c, j, "deposit", amount)
+        before, after = self.validate(c, j, direction, amount)
         rid, receipt = uid(), uid()
         self.sql(
             """INSERT INTO requests(id,child,actor,jar,direction,amount,before,after,rev,
                 state,created,expiry,receipt,posted,posted_rev)
-                VALUES(?,?,?,?,'deposit',?,?,?,?,'exchanged',?,?,?,?,?)""",
+                VALUES(?,?,?,?,?,?,?,?,?,'exchanged',?,?,?,?,?)""",
             rid,
             c,
             actor,
             j,
+            direction,
             amount,
             before,
             after,
@@ -497,11 +503,12 @@ class Ledger:
             self.now,
             revision + 1,
         )
+        delta = amount * UNIT if direction == "deposit" else -amount * UNIT
         self.entry(
-            c, j, amount * UNIT, "deposit", actor, req=rid, reason=body["note"].strip()
+            c, j, delta, direction, actor, req=rid, reason=body["note"].strip()
         )
         self.bump(c)
-        self.event(actor, "cash_received", rid)
+        self.event(actor, "cash_received" if direction == "deposit" else "cash_given", rid)
         return self.request(rid)
 
     def quote(self, actor, body):

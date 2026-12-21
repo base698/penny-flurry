@@ -118,6 +118,8 @@ int main() {
   send(restarted.poll(500));
   assert(restarted.receive(receive(), 600));
   assert(next.view == View::Receipt && next.offer.after == 3750 && savedId.empty());
+  assert(next.chime); // Both sides agreed. The adapter plays the jingle once.
+  next.chime = false;
   next.tick(5700, false, false);
   next.tick(5800, false, false);
   send(restarted.poll(5900));

@@ -18,6 +18,7 @@ exports = [
     "balance",
     "tries",
     "pending",
+    "chime",
     "digit",
     "pet",
     "settled",

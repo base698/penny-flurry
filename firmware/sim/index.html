@@ -778,6 +778,27 @@
     const now = () => Math.floor(performance.now());
     const image = ctx.createImageData(240, 135);
     const say = (s) => ($("notice").textContent = s);
+    let audio;
+    // The same notes the StickS3 plays when the ledger posts an approval.
+    function jingle() {
+      try {
+        audio = audio || new AudioContext();
+        let t = audio.currentTime + 0.02;
+        for (const [hz, ms] of [[1047, 90], [1319, 90], [1568, 90], [2093, 220], [0, 60], [1568, 80], [2093, 260]]) {
+          if (hz) {
+            const o = audio.createOscillator(), g = audio.createGain();
+            o.type = "square";
+            o.frequency.value = hz;
+            g.gain.setValueAtTime(0.06, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + ms / 1000);
+            o.connect(g).connect(audio.destination);
+            o.start(t);
+            o.stop(t + ms / 1000);
+          }
+          t += ms / 1000;
+        }
+      } catch {}
+    }
     function draw() {
       if (!sim) return;
       const t = now(),
@@ -793,6 +814,7 @@
         out[j + 3] = 255;
       }
       ctx.putImageData(image, 0, 0);
+      if (sim.chime()) jingle();
       const s = sim.state();
       if (s !== last) {
         [$("title").textContent, $("hint").textContent] = tips[s];

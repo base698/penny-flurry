@@ -62,6 +62,8 @@ struct Card {
   bool holding = false;
   int cursor = 0, digit = 0, failures = 0;
   bool wrong = false;
+  // Set once when the server posts an approval the card signed. The adapter plays it.
+  bool chime = false;
 
   void start(uint32_t now);
   void lock(uint32_t now);

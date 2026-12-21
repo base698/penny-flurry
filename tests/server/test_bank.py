@@ -272,6 +272,47 @@ def test_parent_deposit(bank):
         assert ledger.units(b.cid, "spend") == expected + Ledger.interest(expected, 200)
 
 
+def test_parent_withdrawal_without_card(bank):
+    b, path = bank, api + "/withdrawals"
+
+    def given(**changes):
+        body = cash(b, **changes)
+        del body["cashReceived"]
+        return {**body, "cashGiven": True, "note": "Sand timer", **changes}
+
+    for change in (
+        {"cashGiven": False},
+        {"note": "x" * 161},
+        {"amountCents": 0},
+        {"amountCents": 4251},
+    ):
+        assert b(path, given(**change)).status_code in (400, 422)
+    assert b(path, cash(b)).status_code == 400
+    receipt = b(path, given(amountCents=1000)).json
+    spec = yaml.safe_load(Path("docs/openapi.yaml").read_text())
+    jsonschema.validate(
+        given(amountCents=1000),
+        {"$ref": "#/components/schemas/Withdrawal", "components": spec["components"]},
+    )
+    assert receipt["direction"] == "withdraw" and receipt["state"] == "exchanged"
+    assert receipt["cardId"] is None and receipt["afterCents"] == 3250
+    first = b(api + "/family").json["children"][0]
+    assert first["unresolved"] is None
+    assert first["accounts"][0]["balanceCents"] == 3250
+    assert first["accounts"][0]["nextWithdrawalAt"] is None
+    history = b(api + "/children/" + b.cid + "/details").json["history"]
+    assert history[0]["kind"] == "withdraw" and history[0]["reason"] == "Sand timer"
+    assert history[0]["cents"] == -1000
+    grow = b(path, given(account="grow", amountCents=100, revision=2)).json
+    assert grow["afterCents"] == 900
+    window = b(path, given(account="grow", amountCents=100, revision=3))
+    assert window.json["code"] == "cooldown"
+    assert b(path, given(amountCents=500), user="stranger@test.invalid").status_code in (
+        401,
+        403,
+    )
+
+
 def test_concurrent_parent_confirmations(bank):
     b = bank
     with ThreadPoolExecutor(2) as pool:

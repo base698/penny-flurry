@@ -471,3 +471,8 @@ textarea {
     font-size: 14px;
   }
 }
+
+.history small.memo {
+  color: #1f6b52;
+  font-style: italic;
+}

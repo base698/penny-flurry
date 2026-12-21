@@ -98,6 +98,8 @@ bool Session::receive(const Bytes &frame, uint32_t now) {
       return false;
     if (!save(r.revision, ""))
       return false;
+    if (r.state != "reversed" && r.request != completed)
+      ui.chime = true; // Both sides agreed: the card signed and the ledger posted.
     completed = r.request;
     ui.offer = r.offer;
     if (r.state == "reversed")

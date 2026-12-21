@@ -35,7 +35,7 @@ For a deposit, pick the account, enter the amount and tap **Review deposit**. On
 
 [Set up a private Raspberry Pi](docs/home.md) to keep a journal across restarts. Sign in with a passkey on the dashboard or in the iPhone app. A second parent can join with a private invitation. Edit a pet, schedule a rate change or preview a withdrawal while you wait for the sticks.
 
-**Practice only.** No real money moves. The server checks signatures from simulated PF-1 cards in tests. A signed-in parent can record a deposit from the phone or dashboard. Withdrawals still require a card signature. The StickS3 firmware includes USB and optional home Wi-Fi. Physical validation, the signed Bluetooth relay, automatic replacement fees and TestFlight are still ahead.
+**Practice only.** No real money moves. The server checks signatures from simulated PF-1 cards in tests. A signed-in parent can record a cash deposit or a cash withdrawal, with a note, from the phone or dashboard. Card withdrawals need the card's signature, and the stick plays a jingle once both sides have approved. The StickS3 firmware includes USB and optional home Wi-Fi. Physical validation, the signed Bluetooth relay, automatic replacement fees and TestFlight are still ahead.
 
 ## Three places for a dollar
 
