@@ -145,6 +145,7 @@ if __name__ == "__main__":
             "init",
             "phone",
             "serve",
+            "serve-edge",
             "close",
             "backup",
             "restore",
@@ -169,6 +170,22 @@ if __name__ == "__main__":
                 p.error("A private Unix socket is required.")
             serve(
                 create(root, private_socket=True),
+                unix_socket=args.socket,
+                unix_socket_perms="600",
+                threads=5,
+                max_request_body_size=32768,
+                channel_timeout=30,
+                clear_untrusted_proxy_headers=True,
+            )
+        case "serve-edge":
+            from waitress import serve
+
+            from .edge import Edge
+
+            if not args.socket or not Path(args.socket).is_absolute():
+                p.error("A private Unix socket is required.")
+            serve(
+                create(root, edge=Edge(json.loads((root / "edge.json").read_text()))),
                 unix_socket=args.socket,
                 unix_socket_perms="600",
                 threads=5,

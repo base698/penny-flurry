@@ -1,4 +1,4 @@
-"""Parent gateway, served only behind Tailscale Serve."""
+"""Parent gateway, served behind Tailscale Serve or, with an Edge, behind Cloudflare Access."""
 
 import json
 import sqlite3
@@ -13,18 +13,19 @@ from werkzeug.exceptions import HTTPException
 
 from . import cards
 from . import identity as auth
-from .ledger import Ledger, Problem, check, dump, fields, iso, transaction
+from .ledger import Ledger, Problem, check, dump, fields, iso, migrate, transaction
 
 
 def load_key(root, name):
     return serialization.load_pem_private_key((root / name).read_bytes(), None)
 
 
-def create(root, clock=time.time, *, private_socket=False):
+def create(root, clock=time.time, *, private_socket=False, edge=None):
     root = Path(root)
     path = root / "ledger.sqlite"
     config = json.loads((root / "config.json").read_text())
-    origin = config["origin"]
+    migrate(path, urlsplit(config["origin"]).hostname)
+    origin = edge.origin if edge else config["origin"]
     issuer = origin + "/bank"
     host = urlsplit(origin).netloc
     key = load_key(root, "server.pem")
@@ -76,7 +77,7 @@ def create(root, clock=time.time, *, private_socket=False):
     @app.route("/", defaults={"route": ""}, methods=["GET", "POST", "PUT", "DELETE"])
     @app.route("/<path:route>", methods=["GET", "POST", "PUT", "DELETE"])
     def gateway(route):
-        if route == "bank":
+        if route == "bank" or (edge and route != "health" and not route.startswith("bank/")):
             return Response(status=308, headers={"Location": "/bank/"})
         route = "/" + route.removeprefix("bank/")
         method = request.method
@@ -97,9 +98,15 @@ def create(root, clock=time.time, *, private_socket=False):
             "host",
             403,
         )
-        login = auth.identity(request.headers.get("Tailscale-User-Login", ""))
-        check(login != auth.identity(""), "Use the private network.", "tailnet", 403)
+        if edge:
+            # A person's email from Access, or None for the app's service token.
+            email = edge.email(edge.claims(request))
+            login = auth.identity(email) if email else None
+        else:
+            login = auth.identity(request.headers.get("Tailscale-User-Login", ""))
+            check(login != auth.identity(""), "Use the private network.", "tailnet", 403)
         if method == "GET" and route in ("/", "/authorize", "/app.js", "/style.css"):
+            check(login, "Sign in through Cloudflare Access.", "access", 403)
             name = {"/": "index.html", "/authorize": "index.html"}.get(route, route[1:])
             return send_asset(name)
         if method not in ("GET", "HEAD"):
@@ -121,6 +128,16 @@ def create(root, clock=time.time, *, private_socket=False):
         with transaction(path) as db:
             ledger = Ledger(db, now)
             ledger.sql("DELETE FROM tickets WHERE expires<=?", now)
+            if login is None:
+                # The app's service token: only its token and API calls, as the person
+                # whose passkey-issued credential the request carries.
+                check(
+                    route == "/token" or route.startswith("/api/v1/"),
+                    "Sign in through Cloudflare Access.",
+                    "access",
+                    403,
+                )
+                login = auth.login_for_token(ledger, route, body, request)
             if route == "/passkey/options" and method == "POST":
                 check(request.headers.get("Origin") == origin)
                 return jsonify(

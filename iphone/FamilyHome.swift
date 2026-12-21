@@ -148,7 +148,7 @@ struct FamilyHome: View {
                 Text("Family ledger").font(.system(.largeTitle, design: .rounded, weight: .black))
                 Text(
                     client.online == false
-                        ? "Turn on Tailscale to reach your family’s accounts."
+                        ? "Connect to the internet to reach your family’s accounts."
                         : client.saved
                             ? "Unlock to check balances, record a deposit or request a withdrawal."
                             : "Use your parent passkey to see both kids’ accounts. You can create one when you sign in."

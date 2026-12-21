@@ -43,6 +43,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         let url = endpoint.dashboard.appendingPathComponent(path)
         var request = URLRequest(url: url)
         request.httpMethod = method ?? (body == nil ? "GET" : "POST")
+        endpoint.authorize(&request)
         if path.hasPrefix("api/v1/") {
             guard let access, !locked else { throw CancellationError() }
             request.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")

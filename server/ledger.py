@@ -69,6 +69,19 @@ def transaction(path):
         db.close()  # rolls back incomplete operations
 
 
+PASSKEYS = """CREATE TABLE IF NOT EXISTS passkeys(actor TEXT REFERENCES people,rp TEXT,credential BLOB UNIQUE,pub BLOB,counter INTEGER,PRIMARY KEY(actor,rp))"""
+
+
+def migrate(path, rp):
+    """Passkeys are scoped to the site that registered them (tailnet or Cloudflare)."""
+    with transaction(path) as db:
+        db.execute(PASSKEYS)
+        db.execute(
+            "INSERT OR IGNORE INTO passkeys SELECT id,?,credential,pub,counter FROM people WHERE credential IS NOT NULL",
+            (rp,),
+        )
+
+
 SCHEMA = """
 CREATE TABLE household(zone TEXT, rehearsal INTEGER CHECK(rehearsal=1));
 CREATE TABLE children(id TEXT PRIMARY KEY,name TEXT,revision INTEGER,profile TEXT);
@@ -93,6 +106,7 @@ CREATE UNIQUE INDEX one_unresolved ON requests(child) WHERE state IN ('requested
 CREATE TABLE events(id INTEGER PRIMARY KEY,at INTEGER,actor TEXT,action TEXT,target TEXT,detail TEXT);
 CREATE TABLE operations(actor TEXT,key TEXT,input TEXT,result TEXT,status INTEGER,PRIMARY KEY(actor,key));
 CREATE TABLE people(id TEXT PRIMARY KEY,login TEXT UNIQUE,role TEXT,credential BLOB UNIQUE,pub BLOB,counter INTEGER,disabled INTEGER DEFAULT 0);
+CREATE TABLE passkeys(actor TEXT REFERENCES people,rp TEXT,credential BLOB UNIQUE,pub BLOB,counter INTEGER,PRIMARY KEY(actor,rp));
 CREATE TABLE sessions(id TEXT PRIMARY KEY,actor TEXT REFERENCES people,access TEXT UNIQUE,expires INTEGER,
  refresh TEXT UNIQUE,idle INTEGER,csrf TEXT,kind TEXT,created INTEGER,revoked INTEGER);
 CREATE TABLE used_refresh(hash TEXT PRIMARY KEY,session TEXT);

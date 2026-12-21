@@ -455,7 +455,9 @@ def test_two_parents(bank):
         p = auth.person(ledger, auth.identity(peer))
         assert p["role"] == "pending"
         # The browser suite separately exercises real WebAuthn registration.
-        ledger.sql("UPDATE people SET credential=? WHERE id=?", b"test", p["id"])
+        ledger.sql(
+            "INSERT INTO passkeys VALUES (?,?,?,NULL,0)", p["id"], "test.invalid", b"test"
+        )
         s = auth.session(ledger, p, "phone")
 
     def other(*args, **kwargs):

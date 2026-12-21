@@ -5,7 +5,17 @@ import Security
 struct Endpoint: Decodable {
     let base: String
     let issuerKey: String
+    /// Cloudflare Access service token for the app's own requests (private config only).
+    var accessClientId: String? = nil
+    var accessClientSecret: String? = nil
     var dashboard: URL { URL(string: base + "/")! }
+
+    func authorize(_ request: inout URLRequest) {
+        if let id = accessClientId, let secret = accessClientSecret {
+            request.setValue(id, forHTTPHeaderField: "CF-Access-Client-Id")
+            request.setValue(secret, forHTTPHeaderField: "CF-Access-Client-Secret")
+        }
+    }
 
     static let bundled: Endpoint? = {
         guard let url = Bundle.main.url(forResource: "PrivateEndpoint", withExtension: "json"),
@@ -27,7 +37,7 @@ enum LoginIssue: LocalizedError {
         case .verification: "Couldn’t verify the sign-in response. Try again."
         case .storage: "Your session could not be saved to the iPhone Keychain."
         case .expired: "Session ended. Sign in again with your passkey."
-        case .unavailable: "Can’t reach the home Pi. Check Tailscale and try again."
+        case .unavailable: "Can’t reach the family bank. Check your connection and try again."
         case .server(let reason): reason
         }
     }
