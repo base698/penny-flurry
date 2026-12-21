@@ -14,7 +14,7 @@ This is the release checklist for future live components. The automated tests co
 | Rolling limit | Deny Grow at 2,591,999 seconds and allow at 2,592,000. A deposit or new device does not restart it. An audited no-cash reversal restores the slot. |
 | Two bonds, two parents | A bonded but revoked phone cannot fetch a quote. An uninvited TestFlight install gets only synthetic data. Revoking one parent preserves the other’s sessions. |
 | Recovery | Pair a spare with a different key, invalidate pending offers, restore pet and history and charge at most one fee. A restored server still rejects the old device. |
-| PIN and pet | Five failures survive a power cycle. Shaking while locked shows no balance. Interrupt the snow globe, release both buttons and require a new hold. |
+| PIN and pet | Five failed three-digit PIN attempts survive a power cycle. A parent can replace the PIN using the shared recovery code. Check that the balance and enrollment survive. Shake to scatter snow and wait for the flakes to settle. Shaking while locked shows no balance. Interrupt the snow globe, release both buttons and require a new hold. |
 | Bluetooth fragmentation | Exercise 20-byte writes, maximum length, timeout, wrong order, duplicate and truncated fragments. Reject the lab UUID on production and the production UUID in the lab. |
 
 ## Local checks

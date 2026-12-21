@@ -25,3 +25,20 @@ signin-test:
 	mkdir -p .build
 	swiftc iphone/ParentLogin.swift iphone/Family.swift tests/signin/main.swift -o .build/signin-client
 	PYTHONPATH=. $(PYTHON) tests/signin/browser.py
+
+STICK_PYTHON ?= .build/stick/tools/bin/python
+export PLATFORMIO_CORE_DIR ?= $(CURDIR)/.build/stick/pio
+.PHONY: stick simulator simulator-dist stick-test
+stick:
+	$(STICK_PYTHON) -m platformio run -d firmware
+
+simulator:
+	$(STICK_PYTHON) firmware/sim/build.py
+
+simulator-dist: simulator
+	cp .build/stick/Penny-Flurry.html docs/Penny-Flurry.html
+
+stick-test: simulator
+	node firmware/tests/simulator.mjs
+	$(STICK_PYTHON) firmware/tests/host.py
+	PYTHONPATH=. $(PYTHON) firmware/tests/protocol.py

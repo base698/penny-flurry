@@ -13,7 +13,9 @@ You're in a toy aisle. Your kid has $42.50 and wants to spend five dollars. They
 
 Penny Flurry is an open-source family allowance project. A parent counts the cash. A kid gets a pocket-sized card with two buttons, a little screen and a pet that lives in a snow globe.
 
-**Start with the offline demo.** The phone plays both parent and card. A companion Mac app can echo a Bluetooth packet. The demo resets when the app restarts.
+**[Download the StickS3 simulator](https://github.com/base698/penny-flurry/raw/refs/heads/main/docs/Penny-Flurry.html)** and open it in a browser. Shake the snow globe, unlock with demo PIN **123**, then request a withdrawal. Hold A for two seconds to approve. The simulator runs the device’s C++ screen and button logic as WebAssembly with fictional accounts. [Build the firmware and pair a stick](firmware/README.md).
+
+**Try the iPhone demo.** The phone plays both parent and card. A companion Mac app can echo a Bluetooth packet. The demo resets when the app restarts.
 
 1. Choose **Maple → Spend → Withdraw → $5**.
 2. Tap **Preview on card**. Check **$42.50 → $37.50**.
@@ -33,7 +35,7 @@ For a deposit, pick the account, enter the amount and tap **Review deposit**. On
 
 [Set up a private Raspberry Pi](docs/home.md) to keep a journal across restarts. Sign in with a passkey on the dashboard or in the iPhone app. A second parent can join with a private invitation. Edit a pet, schedule a rate change or preview a withdrawal while you wait for the sticks.
 
-**Practice only.** No real money moves. The server checks signatures from simulated PF-1 cards in tests. A signed-in parent can record a deposit from the phone or dashboard. Withdrawals still require a card signature. Hardware firmware, direct Wi-Fi, the signed Bluetooth relay, automatic replacement fees and TestFlight are still ahead.
+**Practice only.** No real money moves. The server checks signatures from simulated PF-1 cards in tests. A signed-in parent can record a deposit from the phone or dashboard. Withdrawals still require a card signature. The StickS3 firmware includes USB and optional home Wi-Fi. Physical validation, the signed Bluetooth relay, automatic replacement fees and TestFlight are still ahead.
 
 ## Three places for a dollar
 
@@ -72,11 +74,12 @@ The phone sends a random challenge in a 20-byte packet. The Mac replies with a d
 flowchart LR
     A[Parent on iPhone] <-->|Private HTTPS| B[Home ledger on Pi]
     C[Card at home] <-->|Signed messages over Wi-Fi| B
-    D[Card away from home] <-->|Bluetooth LE| A
+    D[Card away from home] <-.->|Planned Bluetooth LE| A
     E[Parent dashboard] <-->|Tailscale| B
+    C <-->|USB| E
 ```
 
-The planned [M5StickS3](https://docs.m5stack.com/en/core/StickS3) sits inside a replaceable 3D-printed shell. Shake it and snow swirls around a pixel pet. Tilt it and the flakes drift downhill. A cash request pauses the game and requires a fresh button hold.
+The [M5StickS3](https://docs.m5stack.com/en/core/StickS3) is designed for a replaceable 3D-printed shell. Shake it and snow swirls around a pixel pet. Tilt it and the flakes drift, fall and settle. A cash request pauses the game and requires a fresh button hold.
 
 The Pi keeps the balance. Lose a card and a parent can revoke its key, pair a spare and bring back the pet along with the accounts. A replacement never resets the Grow timer.
 

@@ -17,3 +17,9 @@ __pycache__/
 /iphone/PrivateEndpoint.json
 /server/.venv/
 *.pfbackup
+
+/firmware/.pio/
+/firmware/.vscode/
+*.key
+*.crt
+*.der

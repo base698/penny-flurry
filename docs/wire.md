@@ -1,12 +1,12 @@
 # PF-1 · Card exchange protocol
 
-**Proposed.** Server and card are the signing endpoints. The phone forwards messages during away mode. A signed decision is specific to one offer. All example accounts and keys must be fictitious.
+**Practice implementation.** The [StickS3 firmware](../firmware/README.md) implements the signed mailbox over USB and optional home Wi-Fi. The Bluetooth relay below remains a design. Server and card are the signing endpoints. The phone forwards messages during away mode. A signed decision is specific to one offer. All example accounts and keys must be fictitious.
 
 ## Setup and keys
 
 Use the parent dashboard to start a single-use, five-minute enrollment for one child. With the new card attached by USB, provision the private LAN endpoint, Wi-Fi and verified server public key and certificate pin. Generate a unique P-256 signing key on the card. Complete enrollment only after the card proves possession by signing the enrollment challenge and the parent verifies the on-screen fingerprint against the USB utility. Bind the new random card ID and public key to one child. Enforce one active card per child. Revoke first on loss. Treat key replacement as a new enrollment.
 
-Use authenticated BLE LE Secure Connections pairing with numeric comparison and bonding. Explicitly open a short pairing window after local unlock for each parent phone. Test two bonds on actual hardware. Block downgrade to Just Works. Forget a lost phone's bond at the card, revoke its app session immediately and require re-pairing after reset. The BLE link carries private information. Signatures prevent modification, they do not conceal data from a paired relay. Never broadcast names, balances or stable child IDs.
+For the future Bluetooth relay, use authenticated BLE LE Secure Connections pairing with numeric comparison and bonding. Explicitly open a short pairing window after local unlock for each parent phone. Test two bonds on actual hardware. Block downgrade to Just Works. Forget a lost phone's bond at the card, revoke its app session immediately and require re-pairing after reset. The BLE link carries private information. Signatures prevent modification, they do not conceal data from a paired relay. Never broadcast names, balances or stable child IDs.
 
 ## Exchange
 

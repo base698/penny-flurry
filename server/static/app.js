@@ -628,14 +628,118 @@ setInterval(() => {
     load().catch(fail);
 }, 4000);
 
+// The serial port carries only public enrollment material and signed envelopes.
+// The parent session and the stick's private signing key stay at their respective ends.
+let stick, reader, waitingFor;
+const usb = $("#stick");
+usb.hidden = !navigator.serial || native;
+async function writeStick(line) {
+  const writer = stick.writable.getWriter();
+  try {
+    await writer.write(new TextEncoder().encode(line + "\n"));
+  } finally {
+    writer.releaseLock();
+  }
+}
+async function stickLine(line) {
+  if (line.startsWith("Q ")) {
+    const frame = bytes(line.slice(2));
+    if (!frame.length || frame.length > 4096) return;
+    const reply = await fetch(base + api + "/card/exchange", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/cose",
+        "X-CSRF-Token": session.csrf,
+      },
+      body: frame,
+      redirect: "error",
+      cache: "no-store",
+    });
+    if (reply.status === 401) return location.reload();
+    if (!reply.ok || reply.headers.get("Content-Type") !== "application/cose")
+      throw Error("Card sync failed. Check the pairing and current receipt.");
+    const raw = new Uint8Array(await reply.arrayBuffer());
+    if (!raw.length || raw.length > 4096)
+      throw Error("Unexpected card response.");
+    await writeStick("R " + string(raw));
+    return;
+  }
+  if (!dialog.open || !waitingFor || !inside.contains(waitingFor)) return;
+  const [kind, value, fingerprint] = line.split(" ");
+  if (
+    kind === "KEY" &&
+    waitingFor.name === "pub" &&
+    /^[0-9a-f]{64}$/.test(fingerprint)
+  ) {
+    waitingFor.value = value;
+    waitingFor.form.elements.fingerprint.value = fingerprint;
+    waitingFor = null;
+  } else if (kind === "PROOF" && waitingFor.name === "signature") {
+    waitingFor.value = value;
+    waitingFor = null;
+  }
+}
+usb.onclick = async () => {
+  if (reader) {
+    await writeStick("END").catch(() => {});
+    await reader.cancel();
+    return;
+  }
+  usb.disabled = true;
+  let port;
+  try {
+    port = await navigator.serial.requestPort({
+      filters: [{ usbVendorId: 0x303a }],
+    });
+    await port.open({ baudRate: 115200, bufferSize: 16384 });
+    stick = port;
+    reader = port.readable.getReader();
+    await writeStick("USB");
+    usb.textContent = "Disconnect USB stick";
+    usb.disabled = false;
+    let buffer = "";
+    const decoder = new TextDecoder();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      if (buffer.length > 5500) throw Error("Invalid USB data.");
+      for (const line of lines) {
+        if (line.length <= 5500) await stickLine(line.trim()).catch(fail);
+      }
+    }
+  } catch (e) {
+    if (e.name !== "NotFoundError")
+      fail(
+        Error(
+          "Could not read the stick. Close other serial connections and reconnect.",
+        ),
+      );
+  } finally {
+    if (reader) reader.releaseLock();
+    reader = stick = waitingFor = null;
+    if (port) await port.close().catch(() => {});
+    usb.textContent = "Connect USB stick";
+    usb.disabled = false;
+  }
+};
+
 function pairCard(c) {
   const start = api + "/cards/enrollments";
   modal(`<h2>Pair a card for ${safe(c.displayName)}</h2>
- <p>Use a PF-1 card and its USB utility. Enter the public key from the utility and the fingerprint shown on the card. Keep the private key on the card.</p>
+ <p>Unlock the stick, read its public key and compare the entire fingerprint with the stick before continuing. Keep private keys on the device.</p>
+ ${stick ? '<button id="readkey">Read from stick</button>' : "<p>Use Connect USB stick first, or paste the KEY reply from a serial terminal.</p>"}
  <form><label>Card public key (base64 DER)<textarea name="pub" required></textarea></label>
  ${field("SHA-256 fingerprint", "fingerprint", "", "text", "required")}
  <button type="submit" class="primary">Verify fingerprint</button></form>`);
   const form = inside.querySelector("form");
+  if (stick)
+    $("#readkey").onclick = () => {
+      waitingFor = form.elements.pub;
+      writeStick("KEY").catch(fail);
+    };
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const btn = form.querySelector("button");
@@ -646,12 +750,27 @@ function pairCard(c) {
         publicKey: form.pub.value.trim(),
         fingerprint: form.fingerprint.value.toLowerCase().replace(/[:\s]/g, ""),
       });
+      const hash = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", bytes(session.serverKey)),
+      );
+      const fingerprint = Array.from(hash, (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join("");
       modal(`<h2>Verify ${safe(c.displayName)}’s card</h2>
-   <p>Copy these values to the USB utility. Verify the assigned child and compare the fingerprint on the stick before you approve.</p>
+   <p>Compare this Pi fingerprint with the stick before pressing A. B cancels.</p>
+   <label>Pi fingerprint<textarea readonly>${fingerprint}</textarea></label>
+   ${stick ? '<button id="sendgrant">Send to stick</button>' : ""}
    <label>Pi public key<textarea readonly>${safe(session.serverKey)}</textarea></label>
    <label>Challenge · expires ${when(result.expiresAt)}<textarea readonly>${safe(result.token)}</textarea></label>
    <form><label>Card signature (base64url)<textarea name="signature" required></textarea></label>
    <button class="primary" type="submit">Finish pairing</button></form>`);
+      if ($("#sendgrant"))
+        $("#sendgrant").onclick = () => {
+          waitingFor = inside.querySelector("textarea[name=signature]");
+          writeStick("PAIR " + session.serverKey + " " + result.token).catch(
+            fail,
+          );
+        };
       formSave((v) =>
         call(start + "/prove", {
           token: result.token + "." + v.signature.trim(),

@@ -1,12 +1,16 @@
+import base64
 import json
+import secrets
 import subprocess
 import tempfile
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from playwright.sync_api import sync_playwright
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec, utils
+from playwright.sync_api import expect, sync_playwright
 
-from server import app, manage
+from server import app, cards, manage
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     root = Path(tmp) / "test"
@@ -58,6 +62,23 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         },
     )
     page.set_default_timeout(5000)
+    # Emulate a USB serial stream. The rest of the passkey and card gateway is real.
+    page.add_init_script("""
+        window.writes = [];
+        const port = {
+          open: async () => {}, close: async () => {},
+          readable: new ReadableStream({start(c) {
+            window.fromStick = text => c.enqueue(new TextEncoder().encode(text));
+          }}),
+          writable: new WritableStream({write(chunk) {
+            const line=new TextDecoder().decode(chunk).trim();
+            if (line==="USB" || line==="END") return;
+            writes.push(line);
+            document.body.dataset.written = writes.length;
+          }})
+        };
+        Object.defineProperty(navigator, "serial", {value: {requestPort: async () => port}});
+    """)
     page.goto(cfg["origin"] + "/bank/")
     page.get_by_text("Create parent passkey").wait_for()
     page.click("#login")
@@ -77,8 +98,59 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.locator("[data-act=edit]").first.click()
     assert page.input_value("input[name=nickname]") == "Hazel"
     print("browser OK")
-
     page.click(".close")
+    page.click("#stick")
+    page.get_by_text("Disconnect USB stick").wait_for()
+    page.locator("[data-act=edit]").first.click()
+    page.click("#pair")
+    page.click("#readkey")
+    page.wait_for_selector('body[data-written="1"]')
+    assert page.evaluate("writes[0]") == "KEY"
+    signing = ec.generate_private_key(ec.SECP256R1())
+    der = cards.public(signing.public_key())
+    fingerprint = cards.sha(der).hex()
+    key_line = "KEY " + base64.b64encode(der).decode() + " " + fingerprint + "\n"
+    for data in [key_line[:20], key_line[20:]]:
+        page.evaluate("s => fromStick(s)", data)
+    expect(page.locator("input[name=fingerprint]")).to_have_value(fingerprint)
+    page.click("button[type=submit]")
+    page.click("#sendgrant")
+    page.wait_for_selector('body[data-written="2"]')
+    op, key, grant = page.evaluate("writes[1]").split()
+    assert op == "PAIR"
+    server = app.load_key(root, "server.pem")
+    assert cards.un64(key) == cards.public(server.public_key())
+    raw_grant = cards.un64(grant)
+    sig = signing.sign(b"PF-1 enrollment\0" + raw_grant, ec.ECDSA(hashes.SHA256()))
+    proof = cards.b64(
+        b"".join(n.to_bytes(32, "big") for n in utils.decode_dss_signature(sig))
+    )
+    page.evaluate("s => fromStick(s)", "PROOF " + proof + "\n")
+    expect(page.locator("textarea[name=signature]")).to_have_value(proof)
+    page.click("button[type=submit]")
+    page.get_by_text("Card paired").wait_for()
+    packet = cards.sign(
+        signing,
+        raw_grant[:16],
+        {
+            "v": 1,
+            "kind": "sync",
+            "lastRevision": 0,
+            "nonce": secrets.token_bytes(16),
+            "cardId": str(UUID(bytes=raw_grant[:16])),
+        },
+    )
+    page.evaluate("s => fromStick(s)", "Q " + cards.b64(packet) + "\n")
+    page.wait_for_selector('body[data-written="3"]')
+    op, reply = page.evaluate("writes[2]").split()
+    assert op == "R" and cards.un64(reply)[0] == 0xD2
+    page.click("#stick")
+    page.get_by_text("Connect USB stick", exact=True).wait_for()
+    page.locator("[data-act=edit]").first.click()
+    page.once("dialog", lambda d: d.accept())
+    page.click("#lost")
+    page.get_by_text("Card paired").wait_for(state="hidden")
+    print("Browser USB pairing, signed exchange and revocation OK")
     page.click("#settings")
     page.fill("input[name=email]", "second@test.invalid")
     page.get_by_text("Create code").click()

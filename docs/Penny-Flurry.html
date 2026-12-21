@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Penny Flurry · StickS3 simulator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: light;
+      --ink: #113c38;
+      --pine: #0b534a;
+      --paper: #fcfaf2;
+      --lime: #dcf89e;
+      --edge: #d6ddd2;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font:
+        16px/1.45 ui-rounded,
+        "Avenir Next",
+        "Trebuchet MS",
+        system-ui,
+        sans-serif;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      border: 0;
+      background: none;
+      font-weight: 750;
+      padding: 0;
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #ee7738;
+      outline-offset: 4px;
+    }
+    button:not(:disabled):active {
+      transform: translateY(2px);
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(355px, 32vw, 490px);
+      min-height: 100svh;
+    }
+    .stage {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      background: linear-gradient(#c4e5ea 0%, #f8efd6 58%, #d9eee8);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 690px;
+    }
+    header {
+      position: absolute;
+      top: 32px;
+      left: 5.2%;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    header b {
+      font-size: clamp(22px, 2vw, 34px);
+      font-weight: 900;
+      letter-spacing: -1.4px;
+    }
+    header svg {
+      width: 42px;
+      background: var(--pine);
+      color: var(--lime);
+      border-radius: 14px;
+      padding: 6px;
+    }
+    header span {
+      font-size: 14px;
+      margin-left: 6px;
+      border-left: 1px solid #123e3940;
+      padding-left: 14px;
+    }
+    .mountains {
+      position: absolute;
+      bottom: 0;
+      width: 100%;
+      height: 85%;
+      z-index: -2;
+    }
+    #flakes {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: -1;
+    }
+    .device {
+      width: min(79%, 720px);
+      aspect-ratio: 2.08;
+      position: relative;
+      container-type: inline-size;
+      touch-action: none;
+      user-select: none;
+      filter: drop-shadow(0 34px 20px #154f5444);
+      transition: transform 0.18s ease;
+      transform: perspective(1100px) rotateZ(var(--tilt, 0deg));
+    }
+    .case {
+      position: absolute;
+      inset: 0;
+      border-radius: 6cqw;
+      background: linear-gradient(130deg, #98efd2, #68cfac 56%, #62c3a0);
+      border: 1px solid #399d83;
+      box-shadow:
+        inset 0 4px 2px #e3fff5c9,
+        inset 0 -4px 4px #337a6259,
+        inset 4px 0 5px #c4ffe0,
+        inset -4px 0 5px #38896188,
+        0 2px 0 #317964,
+        0 10px 0 #429e87,
+        0 13px 0 #277460;
+    }
+    .face {
+      position: absolute;
+      top: 6%;
+      left: 3%;
+      right: 3%;
+      bottom: 6%;
+      border-radius: 4.6cqw;
+      background: linear-gradient(133deg, #293b3b, #132225 63%, #293835);
+      box-shadow:
+        0 2px 0 2px #bbffe09c,
+        0 -2px 2px #155443,
+        inset 0 0 0 2px #071516;
+      display: flex;
+      align-items: center;
+      padding-left: 3cqw;
+    }
+    .face canvas {
+      width: 64cqw;
+      image-rendering: pixelated;
+      background: #102f34;
+      border-radius: 1.3cqw;
+      box-shadow:
+        0 0 0 0.6cqw #0a1719,
+        0 0.2cqw 0 0.6cqw #465453;
+      cursor: grab;
+    }
+    .face canvas:active {
+      cursor: grabbing;
+    }
+    .key {
+      touch-action: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #keyA {
+      position: absolute;
+      right: 4cqw;
+      width: 18cqw;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      font-size: 5.8cqw;
+      font-weight: 900;
+      background: linear-gradient(#fff9e4, #edead8);
+      box-shadow:
+        inset 0 3px 3px white,
+        inset 0 -3px 3px #aaaf9d,
+        0 4px 0 #a3a996,
+        0 0 0 0.9cqw #091b1d,
+        0 1.5cqw 1cqw #0006;
+    }
+    #keyA.down {
+      transform: translateY(0.6cqw);
+      box-shadow:
+        inset 0 2px 4px #779488,
+        0 0 0 0.85cqw #091b1d;
+    }
+    #keyB {
+      position: absolute;
+      top: -5.7%;
+      right: 21%;
+      height: 10%;
+      min-height: 24px;
+      width: 20%;
+      border-radius: 1.6cqw 1.6cqw 0 0;
+      background: #ff9149;
+      box-shadow:
+        inset 0 2px 1px #ffdeaa,
+        inset -2px -2px 3px #bd5018,
+        0 -2px 0 #a94a26;
+      color: #422e22;
+      font-size: 2.6cqw;
+      line-height: 1;
+      padding-bottom: 2cqw;
+    }
+    #keyB.down {
+      transform: translateY(1.45cqw);
+    }
+    #keyB:after {
+      content: "";
+      position: absolute;
+      inset: -16px 0 0;
+    }
+    .brand {
+      position: absolute;
+      right: 4cqw;
+      bottom: 4.3cqw;
+      width: 18cqw;
+      text-align: center;
+      font-size: 1.85cqw;
+      font-weight: 900;
+      color: #bbd9cc;
+      letter-spacing: 0.22cqw;
+    }
+    .holes {
+      position: absolute;
+      right: 9cqw;
+      top: 5.4cqw;
+      width: 8cqw;
+      height: 1.1cqw;
+      background: radial-gradient(
+          circle at center,
+          #070f10 39%,
+          #52615a 46%,
+          transparent 54%
+        )
+        0/1.6cqw 100%;
+    }
+    .scene {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 36px;
+      margin-top: 48px;
+    }
+    .instructions {
+      text-align: center;
+      width: 90%;
+      min-height: 88px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(23px, 2.6vw, 38px);
+      letter-spacing: -1.25px;
+      line-height: 1.1;
+    }
+    #hint {
+      margin: 8px auto 0;
+      max-width: 510px;
+      font-size: 16px;
+    }
+    .motion {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 9px 16px;
+      border-radius: 18px;
+      background: #fffff4ec;
+      box-shadow: 0 4px 8px #1338341c;
+    }
+    .motion button,
+    .motion label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 15px;
+    }
+    .motion button {
+      min-height: 35px;
+    }
+    .motion svg {
+      height: 23px;
+    }
+    input[type="range"] {
+      width: 110px;
+      accent-color: var(--pine);
+    }
+    .tips {
+      font-size: 14px;
+      position: absolute;
+      bottom: 28px;
+      left: 0;
+      right: 0;
+      text-align: center;
+    }
+    kbd {
+      font: bold 13px system-ui;
+      padding: 2px 6px;
+      border: 1px solid #79988e;
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      background: #fffdf3;
+    }
+    aside {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding: clamp(28px, 3.3vw, 56px);
+      justify-content: center;
+      box-shadow: -6px 0 24px #15443a0a;
+    }
+    aside h2 {
+      font-size: clamp(25px, 2.1vw, 33px);
+      letter-spacing: -1px;
+      line-height: 1.15;
+    }
+    aside p,
+    small {
+      font-size: 14px;
+      color: #456761;
+    }
+    aside p {
+      margin-top: 7px;
+    }
+    .primary,
+    .light {
+      width: 100%;
+      min-height: 49px;
+      font-size: 16px;
+      border-radius: 15px;
+    }
+    .primary {
+      background: var(--pine);
+      color: white;
+      box-shadow: 0 3px 0 #082f2b;
+    }
+    .primary:hover:enabled {
+      background: #12695b;
+    }
+    .light {
+      background: var(--lime);
+      border: 1px solid #bfdc86;
+      box-shadow: 0 3px 0 #abc776;
+    }
+    .light:hover:enabled {
+      background: #e5ffaf;
+    }
+    .tools {
+      display: grid;
+      gap: 13px;
+      padding-block: 23px;
+      border-block: 1px solid var(--edge);
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .row strong {
+      letter-spacing: -0.5px;
+    }
+    select,
+    input[type="number"] {
+      padding: 9px 12px;
+      border: 1px solid #bccfc2;
+      border-radius: 11px;
+      background: #fffefa;
+      font-weight: 650;
+      min-width: 0;
+    }
+    select {
+      max-width: 57%;
+    }
+    #amount {
+      width: 105px;
+      text-align: right;
+    }
+    .jars {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    .jars button {
+      background: #f0f1e9;
+      border: 1px solid transparent;
+      padding: 10px 2px;
+      border-radius: 13px;
+      font-size: 14px;
+    }
+    .jars button[aria-pressed="true"] {
+      background: #def3e7;
+      border-color: var(--pine);
+      box-shadow: inset 0 0 0 1px var(--pine);
+    }
+    .jars b {
+      display: block;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+    #deposit {
+      border: 1px solid #b6cabc;
+      border-radius: 14px;
+      min-height: 43px;
+    }
+    .check {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      font-size: 14px;
+    }
+    input[type="checkbox"] {
+      accent-color: var(--pine);
+      width: 17px;
+      height: 17px;
+      margin: 0;
+    }
+    #notice {
+      font-size: 14px;
+      font-weight: 600;
+      min-height: 1.5em;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 750;
+    }
+    details {
+      margin-top: -10px;
+    }
+    details button {
+      margin-top: 12px;
+    }
+    footer {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #reset {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      font-size: 14px;
+    }
+    @media (max-width: 950px) {
+      .device {
+        width: 88%;
+      }
+      .stage {
+        min-height: 650px;
+      }
+      header span {
+        font-size: 12px;
+      }
+      aside {
+        padding: 23px;
+        gap: 20px;
+      }
+      .scene {
+        gap: 29px;
+      }
+      .tips {
+        font-size: 12px;
+      }
+    }
+    @media (max-width: 760px) {
+      main {
+        display: block;
+      }
+      .stage {
+        min-height: 0;
+        padding: 82px 0 28px;
+      }
+      header {
+        top: 16px;
+      }
+      header svg {
+        width: 34px;
+      }
+      header span {
+        padding-left: 8px;
+        margin-left: 0;
+      }
+      .scene {
+        gap: 24px;
+        margin: 0;
+      }
+      .device {
+        width: min(89%, 520px);
+      }
+      .instructions {
+        min-height: 75px;
+      }
+      #hint {
+        font-size: 14px;
+      }
+      .tips {
+        display: none;
+      }
+      aside {
+        max-width: 530px;
+        margin: auto;
+      }
+      .motion {
+        gap: 11px;
+        padding: 5px 12px;
+      }
+      .motion label {
+        font-size: 14px;
+      }
+      .motion input {
+        width: 90px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .device {
+        transition: none;
+      }
+    }
+  </style>
+  <main>
+    <section class="stage">
+      <header>
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <g
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            fill="none"
+          >
+            <path id="arm" d="M16 2v28M11 5l5 4 5-4M11 27l5-4 5 4" />
+            <use href="#arm" transform="rotate(60 16 16)" />
+            <use href="#arm" transform="rotate(120 16 16)" />
+          </g></svg
+        ><b>Penny Flurry</b><span>StickS3 simulator</span>
+      </header>
+      <svg
+        aria-hidden="true"
+        class="mountains"
+        viewBox="0 0 900 800"
+        preserveAspectRatio="none"
+      >
+        <defs>
+          <g id="tree">
+            <path
+              d="M0 0L-24 52H-14L-40 91H-25L-55 137H55L25 91H40L14 52H24Z"
+            />
+            <path fill="#eff9ec" d="M0 0L-16 33L-2 26L10 32Z" />
+          </g>
+          <g id="wood">
+            <use href="#tree" />
+            <use href="#tree" transform="translate(52 48) scale(.7)" />
+            <use href="#tree" transform="translate(95 25) scale(.87)" />
+            <use href="#tree" transform="translate(148 -8) scale(1.1)" />
+          </g>
+        </defs>
+        <circle cx="680" cy="220" r="88" fill="#fff9d5" />
+        <path
+          fill="#afcdd0"
+          d="M0 289L72 191L221 340L379 239L585 398L702 316L820 173L900 274V800H0Z"
+        />
+        <path
+          fill="#f7f5e6"
+          d="M0 289L72 191L157 276L97 244L83 265L57 236ZM702 316L820 173L900 274L837 224L812 265L799 227Z"
+        />
+        <path fill="#8ab6b5" d="M0 333Q180 426 351 462T900 305V800H0Z" />
+        <path fill="#dfede6" d="M0 395Q480 674 900 369V800H0Z" />
+        <g fill="#588d87">
+          <use href="#wood" transform="translate(-15 404)" />
+          <use href="#wood" transform="translate(207 480)" />
+          <use href="#wood" transform="translate(496 468)" />
+          <use href="#wood" transform="translate(735 401)" />
+        </g>
+        <path fill="#c2ded6" d="M0 492Q409 653 900 519V800H0Z" />
+        <g fill="#286461">
+          <use href="#wood" transform="translate(-41 421) scale(1.43)" />
+          <use href="#wood" transform="translate(830 399) scale(1.9)" />
+        </g>
+        <path fill="#ecf5e9" d="M0 554Q295 670 586 604T900 572V800H0Z" />
+        <path fill="#d5e9e2" d="M0 725Q320 537 900 697V800H0Z" />
+        <path fill="#f9faf0" d="M0 679Q480 793 900 632V800H0Z" />
+      </svg>
+      <canvas id="flakes" aria-hidden="true"></canvas>
+      <div class="scene">
+        <div class="instructions" aria-live="polite">
+          <h1 id="title">Wake your pocket pet</h1>
+          <p id="hint">Press A to unlock. Drag the screen to tilt the snow.</p>
+        </div>
+        <div class="device">
+          <button class="key" id="keyB" aria-label="Button B">B</button>
+          <div class="case">
+            <div class="face">
+              <canvas
+                width="240"
+                height="135"
+                id="lcd"
+                aria-label="StickS3 firmware screen"
+              ></canvas>
+              <div class="holes"></div>
+              <button class="key" id="keyA" aria-label="Button A">A</button
+              ><span class="brand">PF • 01</span>
+            </div>
+          </div>
+        </div>
+        <div class="motion">
+          <button id="shake">
+            <svg
+              viewBox="0 0 28 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <rect
+                x="9"
+                y="4"
+                width="10"
+                height="16"
+                rx="2"
+                transform="rotate(18 14 12)"
+              />
+              <path d="M6 4q-4 3-3 9M23 20q4-3 3-9M5 16l1 2m17-10-1-2" /></svg
+            >Shake
+          </button>
+          <label
+            >Tilt<input id="tilt" type="range" min="-100" max="100" value="0"
+          /></label>
+        </div>
+      </div>
+      <div class="tips">
+        Use <kbd>A</kbd> and <kbd>B</kbd> on your keyboard or press the device
+        buttons.
+      </div>
+    </section>
+    <aside>
+      <div>
+        <h2>Try the card</h2>
+        <p id="pinHelp">
+          Use PIN <b>123</b> or let the simulator press the buttons for you.
+        </p>
+      </div>
+      <button id="unlock" class="light">Enter demo PIN</button>
+      <details>
+        <summary>Parent PIN reset</summary>
+        <p>
+          On the globe or lockout screen, hold B for 3 seconds. The simulator’s
+          parent code is <strong>24681357</strong>. Use the shortcut below to
+          enter it, then pick a new three-digit PIN twice.
+        </p>
+        <button class="light" id="parent">Enter demo parent code</button>
+      </details>
+      <label class="row"
+        >Pocket pet<select id="pet">
+          <option>Fox</option>
+          <option>Frog</option>
+          <option>Dragon</option>
+        </select></label
+      >
+      <div class="tools">
+        <div class="row"><strong>Practice accounts</strong></div>
+        <div class="jars">
+          <button aria-pressed="true">Spend<b></b></button
+          ><button aria-pressed="false">Grow<b></b></button
+          ><button aria-pressed="false">Give<b></b></button>
+        </div>
+        <label class="row"
+          >Amount ($)<input
+            id="amount"
+            type="number"
+            step=".01"
+            min=".01"
+            max="9999.99"
+            value="5.00"
+        /></label>
+        <button id="withdraw" class="primary">Request withdrawal</button>
+        <button id="deposit">Record parent deposit</button>
+        <label class="check"
+          ><input id="drop" type="checkbox" />Simulate a lost receipt</label
+        >
+        <div id="notice" role="status">
+          Fictional balances. No connection to the Pi.
+        </div>
+      </div>
+      <footer>
+        <small>Offline simulator</small><button id="reset">Reset demo</button>
+      </footer>
+    </aside>
+  </main>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const device = document.querySelector(".device"),
+      lcd = $("lcd"),
+      ctx = lcd.getContext("2d");
+    const bg = $("flakes"),
+      g = bg.getContext("2d"),
+      reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
+    function backdrop() {
+      bg.width = bg.offsetWidth;
+      bg.height = bg.offsetHeight;
+      g.fillStyle = "#ffffffab";
+      for (let i = 0; i < 154; i++) {
+        g.beginPath();
+        g.arc(
+          (((i * 73 + 17) % 157) * bg.width) / 157,
+          (((i * i * 173) % 277) * bg.height) / 277,
+          1 + (i % 4) * 0.65,
+          0,
+          7,
+        );
+        g.fill();
+      }
+    }
+    new ResizeObserver(backdrop).observe(bg);
+    const tips = [
+      [
+        "Wake your pocket pet",
+        "Press A to unlock. Drag the screen to tilt the snow.",
+      ],
+      ["Enter the PIN", "B changes the digit. A sets it. Hold B to go back."],
+      ["Choose three digits", "Press B to change each digit and A to save it."],
+      ["Repeat your new PIN", "Enter the same three digits once more."],
+      ["PIN locked", "Hold B for three seconds to enter the parent code."],
+      ["Your wallet", "Press B to switch accounts. A locks the card."],
+      [
+        "Review the withdrawal",
+        "Hold A for two seconds to approve, or press B to decline.",
+      ],
+      ["Sending your decision", "Waiting for a receipt."],
+      ["Withdrawal approved", "Press A to return to your wallet."],
+      ["Withdrawal declined", "The balance is unchanged."],
+      ["Offer expired", "The balance is unchanged."],
+      [
+        "Checking the receipt",
+        "Recovering the original request without charging twice.",
+      ],
+      [],
+      [],
+      [],
+      [],
+      [
+        "Parent reset",
+        "Enter the shared parent code with B and A, or use the demo shortcut.",
+      ],
+      [
+        "Please wait",
+        "The parent code was incorrect. Try again after 30 seconds.",
+      ],
+    ];
+    const jars = Array.from(document.querySelectorAll(".jars button"));
+    let changed = false,
+      jar = 0,
+      buttons = 0,
+      shake = false,
+      sequence = 0,
+      last = -1,
+      running = false,
+      sim,
+      deadline = 0,
+      queued = false;
+    const now = () => Math.floor(performance.now());
+    const image = ctx.createImageData(240, 135);
+    const say = (s) => ($("notice").textContent = s);
+    function draw() {
+      if (!sim) return;
+      const t = now(),
+        p = sim.frame(t, buttons, Number($("tilt").value), shake);
+      shake = false;
+      const pixels = new Uint16Array(sim.memory.buffer, p, 240 * 135),
+        out = image.data;
+      for (let i = 0, j = 0; i < pixels.length; i++, j += 4) {
+        const v = pixels[i];
+        out[j] = ((v >> 11) * 255) / 31;
+        out[j + 1] = (((v >> 5) & 63) * 255) / 63;
+        out[j + 2] = ((v & 31) * 255) / 31;
+        out[j + 3] = 255;
+      }
+      ctx.putImageData(image, 0, 0);
+      const s = sim.state();
+      if (s !== last) {
+        [$("title").textContent, $("hint").textContent] = tips[s];
+        if (s === 6) {
+          queued = false;
+          say("Check the amount on the stick.");
+        }
+        if (s === 8) say("Approved. The balance was updated once.");
+        if (s === 9 || s === 10) say("No money moved.");
+        if (s === 11) say("Receipt delayed. Checking automatically…");
+        if (s === 4) say("PIN locked. No account access.");
+        if (last === 3 && s === 5) {
+          changed = true;
+          $("pinHelp").textContent =
+            "Use the three digits you chose. Reset demo restores 123.";
+          say("PIN changed. Your balances are unchanged.");
+        }
+        last = s;
+      }
+      if (queued && !sim.pending()) {
+        queued = false;
+        say("Request expired. No money moved.");
+      }
+      if (queued && s < 2)
+        $("hint").textContent =
+          "Withdrawal waiting. Unlock within " +
+          Math.max(0, Math.ceil((deadline - t) / 1000)) +
+          " seconds.";
+      $("unlock").disabled = running || s > 1 || changed;
+      $("parent").disabled = running || ![0, 4, 16].includes(s);
+      $("withdraw").disabled = !!sim.pending() || s === 4;
+      $("deposit").disabled = !!sim.pending();
+      jars.forEach((el, i) => {
+        const b = el.querySelector("b"),
+          v = "$" + (sim.balance(i) / 100).toFixed(2);
+        if (b.textContent !== v) b.textContent = v;
+      });
+    }
+    function key(mask, down) {
+      buttons = down ? buttons | mask : buttons & ~mask;
+      $(mask === 1 ? "keyA" : "keyB").classList.toggle("down", down);
+      draw();
+    }
+    for (const [mask, id] of [
+      [1, "keyA"],
+      [2, "keyB"],
+    ]) {
+      const el = $(id);
+      el.onpointerdown = (e) => {
+        if (!running) {
+          e.preventDefault();
+          el.setPointerCapture(e.pointerId);
+          key(mask, true);
+        }
+      };
+      el.onpointerup =
+        el.onpointercancel =
+        el.onlostpointercapture =
+          () => {
+            if (!running) key(mask, false);
+          };
+      el.onclick = (e) => {
+        if (!e.detail && !running) {
+          key(mask, true);
+          key(mask, false);
+        }
+      };
+    }
+    function cancel() {
+      sequence++;
+      running = false;
+      buttons = 0;
+      key(1, false);
+      key(2, false);
+    }
+    window.onblur = cancel;
+    document.onvisibilitychange = () => {
+      if (document.hidden) cancel();
+    };
+    window.onkeydown = (e) => {
+      if (
+        e.repeat ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        running ||
+        /INPUT|SELECT/.test(e.target.tagName)
+      )
+        return;
+      const k = e.key.toLowerCase();
+      if (k === "a" || k === "b") {
+        e.preventDefault();
+        key(k === "a" ? 1 : 2, true);
+      }
+    };
+    window.onkeyup = (e) => {
+      if (!running && /^[ab]$/i.test(e.key))
+        key(e.key.toLowerCase() === "a" ? 1 : 2, false);
+    };
+    $("parent").onclick = () => automate(true);
+    $("unlock").onclick = () => automate(false);
+    async function automate(parent) {
+      if (buttons) return;
+      const id = ++sequence;
+      running = true;
+      const tap = async (mask, ms = 42) => {
+        if (id !== sequence) return;
+        key(mask, true);
+        await new Promise((r) => setTimeout(r, ms));
+        if (id !== sequence) return;
+        key(mask, false);
+        await new Promise((r) => setTimeout(r, 37));
+      };
+      if (parent && sim.state() !== 16) await tap(2, 3190);
+      if (!parent && sim.state() === 0) await tap(1);
+      const digits = parent ? "24681357" : "123";
+      for (
+        let n = 0;
+        n < 85 && id === sequence && sim.state() === (parent ? 16 : 1);
+        n++
+      ) {
+        const pos = sim.digit(),
+          fail = sim.tries();
+        await tap(pos % 10 === Number(digits[Math.floor(pos / 10)]) ? 1 : 2);
+        if (sim.tries() !== fail) break;
+      }
+      if (id === sequence) running = false;
+    }
+    jars.forEach(
+      (el, i) =>
+        (el.onclick = () => {
+          jar = i;
+          jars.forEach((b, n) => b.setAttribute("aria-pressed", i === n));
+        }),
+    );
+    function request(deposit) {
+      if (
+        !/^\d{1,4}(\.\d{1,2})?$/.test($("amount").value) ||
+        !$("amount").checkValidity()
+      )
+        return say("Enter $0.01 to $9,999.99.");
+      const amount = Math.round(100 * Number($("amount").value));
+      const ok = sim.request(now(), jar, amount, deposit, $("drop").checked);
+      if (ok < 0) return say("There isn’t enough in that account.");
+      if (!ok) return say("Finish the current request first.");
+      if (!deposit) {
+        queued = true;
+        deadline = now() + 90000;
+      }
+      say(
+        deposit
+          ? "Deposit recorded by the parent."
+          : "Request sent. Unlock to review it.",
+      );
+      draw();
+    }
+    $("withdraw").onclick = () => request(false);
+    $("deposit").onclick = () => request(true);
+    $("pet").onchange = () => sim.pet($("pet").selectedIndex);
+    function tilt() {
+      device.style.setProperty(
+        "--tilt",
+        Number($("tilt").value) * 0.08 + "deg",
+      );
+    }
+    $("tilt").oninput = tilt;
+    lcd.onpointerdown = (e) => {
+      lcd.setPointerCapture(e.pointerId);
+      drag(e);
+    };
+    function drag(e) {
+      if (!lcd.hasPointerCapture(e.pointerId)) return;
+      const rect = lcd.getBoundingClientRect();
+      $("tilt").value = (200 * (e.clientX - rect.left)) / rect.width - 100;
+      tilt();
+    }
+    lcd.onpointermove = drag;
+    $("shake").onclick = () => {
+      shake = true;
+      if (!reduced)
+        device.animate(
+          [
+            { translate: "0" },
+            { translate: "-13px 5px" },
+            { translate: "14px -5px" },
+            { translate: "-8px" },
+            { translate: "0" },
+          ],
+          { duration: 290 },
+        );
+    };
+    $("reset").onclick = () => {
+      cancel();
+      sim.reset(now());
+      changed = false;
+      $("pinHelp").textContent =
+        "Use PIN 123 or let the simulator press the buttons for you.";
+      queued = false;
+      last = -1;
+      $("pet").selectedIndex = 0;
+      $("tilt").value = 0;
+      tilt();
+      $("amount").value = "5.00";
+      $("drop").checked = false;
+      jars[0].click();
+      say("Fictional balances. No connection to the Pi.");
+      draw();
+    };
+    WebAssembly.instantiate(
+      Uint8Array.from(atob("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"), (c) => c.charCodeAt(0)),
+    )
+      .then(({ instance }) => {
+        sim = instance.exports;
+        sim.__wasm_call_ctors();
+        $("reset").click();
+        setInterval(draw, 33);
+      })
+      .catch(() =>
+        say("Open this file in a browser with WebAssembly enabled."),
+      );
+  </script>
+</html>
