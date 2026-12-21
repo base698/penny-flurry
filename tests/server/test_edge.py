@@ -1,6 +1,7 @@
 """Cloudflare Access front door: identity only from a verified Access JWT."""
 
 import time
+from urllib.parse import urlsplit
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -54,13 +55,15 @@ def bank(tmp_path, monkeypatch):
         ledger = Ledger(conn, start)
         session = auth.session(ledger, auth.person(ledger, auth.identity(owner)), "phone")
 
-    def request(route, token=None, method="GET", body=None, bearer=None, more=None):
+    def request(route, token=None, method="GET", body=None, bearer=None, more=None, cookies=None):
         headers = dict(more or {})
         if token:
             headers["Cf-Access-Jwt-Assertion"] = token
         if bearer:
             headers["Authorization"] = "Bearer " + bearer
         with gateway.test_client() as client:
+            for name, value in (cookies or {}).items():
+                client.set_cookie(name, value, domain=urlsplit(edge_origin).hostname)
             return client.open(route, base_url=edge_origin, method=method, headers=headers, json=body)
 
     request.session = session
@@ -122,11 +125,14 @@ def test_service_token_reaches_only_the_api_as_the_session_owner(bank):
     assert bank("/bank/", app_token).status_code == 403
     r = bank("/bank/passkey/options", app_token, method="POST", body={}, more={"Origin": edge_origin})
     assert r.status_code == 403
+    # Access forwards its own CF_Authorization cookie with every request; the
+    # native app sends no Origin. That must not count as a browser request.
     r = bank(
         "/bank/token",
         app_token,
         method="POST",
         body=dict(client_id=auth.CLIENT, grant_type="refresh_token", refresh_token=bank.session["refresh_token"]),
+        cookies={"CF_Authorization": app_token},
     )
     assert r.status_code == 200, r.data
     assert r.json["access_token"] != bank.session["access_token"]

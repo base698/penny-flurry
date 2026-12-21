@@ -110,7 +110,10 @@ def create(root, clock=time.time, *, private_socket=False, edge=None):
             name = {"/": "index.html", "/authorize": "index.html"}.get(route, route[1:])
             return send_asset(name)
         if method not in ("GET", "HEAD"):
-            if "Origin" in request.headers or "Cookie" in request.headers:
+            # Browser requests (Origin, or our own session cookie) must come from
+            # this site. Cloudflare Access adds its own CF_Authorization cookie to
+            # every proxied request, so only our cookie counts here.
+            if "Origin" in request.headers or auth.COOKIE in request.cookies:
                 check(
                     request.headers.get("Origin") == origin,
                     "Origin mismatch.",
