@@ -301,6 +301,9 @@ void setup() {
   cfg.internal_mic = false;
   cfg.internal_imu = true;
   M5.begin(cfg);
+  // Pi replies relayed over USB are ~700 characters; the 256-byte default drops
+  // the overflow and the stick then rejects the truncated reply.
+  Serial.setRxBufferSize(8192);
   Serial.begin(115200);
   M5.Display.setRotation(1);
   M5.Display.setSwapBytes(true);
