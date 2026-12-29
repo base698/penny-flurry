@@ -328,7 +328,14 @@ void loop() {
       confirmPair = false;
     usb();
     if (paired) {
-      if (!Serial)
+      // The CDC "connected" flag flickers while the host is attached, so only
+      // leave relay mode after the host has been gone for three seconds.
+      static uint32_t hostGoneAt = 0;
+      if (Serial)
+        hostGoneAt = 0;
+      else if (!hostGoneAt)
+        hostGoneAt = now | 1;
+      else if (now - hostGoneAt > 3000)
         usbRelay = false;
       if (home::configured()) {
         home::awake(!usbRelay && card.awake());

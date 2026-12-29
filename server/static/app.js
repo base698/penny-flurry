@@ -635,7 +635,7 @@ setInterval(() => {
 
 // The serial port carries only public enrollment material and signed envelopes.
 // The parent session and the stick's private signing key stay at their respective ends.
-let stick, reader, waitingFor;
+let stick, reader, waitingFor, relayTimer;
 const usb = $("#stick");
 usb.hidden = !navigator.serial || native;
 async function writeStick(line) {
@@ -700,6 +700,11 @@ usb.onclick = async () => {
     stick = port;
     reader = port.readable.getReader();
     await writeStick("USB");
+    // The stick drops relay mode whenever it briefly thinks the host is gone,
+    // so keep re-arming it while the port is open.
+    relayTimer = setInterval(() => {
+      if (stick) writeStick("USB").catch(() => {});
+    }, 3000);
     usb.textContent = "Disconnect USB stick";
     usb.disabled = false;
     let buffer = "";
@@ -723,8 +728,9 @@ usb.onclick = async () => {
         ),
       );
   } finally {
+    clearInterval(relayTimer);
     if (reader) reader.releaseLock();
-    reader = stick = waitingFor = null;
+    reader = stick = waitingFor = relayTimer = null;
     if (port) await port.close().catch(() => {});
     usb.textContent = "Connect USB stick";
     usb.disabled = false;
