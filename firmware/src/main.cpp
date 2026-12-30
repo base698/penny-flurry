@@ -381,6 +381,12 @@ void loop() {
     jingle::start(now);
   }
   jingle::tick(now);
+  static uint32_t batteryAt = 0;
+  if (!batteryAt || now - batteryAt > 10000) {
+    batteryAt = now | 1;
+    card.battery = M5.Power.getBatteryLevel();
+    card.charging = M5.Power.isCharging() == m5::Power_Class::is_charging;
+  }
   if (now - lastPaint >= 33) {
     lastPaint = now;
     static bool dark = false;

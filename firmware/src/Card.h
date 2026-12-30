@@ -64,6 +64,9 @@ struct Card {
   bool wrong = false;
   // Set once when the server posts an approval the card signed. The adapter plays it.
   bool chime = false;
+  // Battery percent from the power chip, or -1 when unknown (simulator).
+  int battery = -1;
+  bool charging = false;
 
   void start(uint32_t now);
   void lock(uint32_t now);
@@ -112,6 +115,8 @@ private:
   void text(int x, int y, const char *s, int scale, uint16_t color);
   void center(int y, const char *s, int scale, uint16_t color);
   void animal(int x, int y, int size, Pet pet, uint32_t now);
+  void jarIcon(int x, int y, int jar);
+  void battery(int x, int y, int percent, bool charging);
   void landscape(uint32_t now, Pet pet);
 };
 } // namespace pf

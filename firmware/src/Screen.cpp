@@ -198,6 +198,39 @@ void Screen::animal(int x, int y, int size, Pet pet, uint32_t now) {
         rect(x + col * size, y + row * size, size, size - 1, pet == Pet::Frog ? snowcap : fur);
     }
 }
+// 8 x 8 solid pixel icons at double size: a shopping cart, a sprout in a pot, a heart.
+void Screen::jarIcon(int x, int y, int jar) {
+  static const char *icons[3][8] = {
+      {"w.......", "ww......", ".woooooo", ".woooooo", "..wooooo", "..wwwwww", "........", "..ww..ww"},
+      {"oo....oo", "ooo..ooo", ".oooooo.", "...oo...", "...oo...", "bbbbbbbb", ".bbbbbb.", ".bbbbbb."},
+      {".oo..oo.", "oooooooo", "oooooooo", "oooooooo", ".oooooo.", "..oooo..", "...oo...", "........"}};
+  uint16_t fill = jar == 2 ? berry : lime;
+  for (int row = 0; row < 8; row++)
+    for (int col = 0; col < 8; col++) {
+      char p = icons[jar][row][col];
+      if (p != '.')
+        rect(x + col * 2, y + row * 2, 2, 2, p == 'o' ? fill : p == 'b' ? ember : snowcap);
+    }
+}
+void Screen::battery(int x, int y, int percent, bool charging) {
+  percent = clamp(percent, 0, 100);
+  uint16_t level = charging ? lime : percent <= 15 ? berry : percent <= 35 ? ember : ice;
+  rect(x, y, 20, 10, snowcap);
+  rect(x + 1, y + 1, 18, 8, ink);
+  rect(x + 20, y + 3, 2, 4, snowcap);
+  rect(x + 2, y + 2, (16 * percent + 99) / 100, 6, level);
+  if (charging)
+    for (int i = 0; i < 4; i++) // A small lightning bolt across the gauge.
+      rect(x + 11 - i, y + 1 + i * 2, 2, 2, ink);
+  char label[5] = {}, *p = label;
+  if (percent >= 100)
+    *p++ = '1';
+  if (percent >= 10)
+    *p++ = char('0' + percent / 10 % 10);
+  *p++ = char('0' + percent % 10);
+  *p = '%';
+  text(x + 25, y + 2, label, 1, ice);
+}
 void Screen::landscape(uint32_t now, Pet pet) {
   for (int y = 0; y < H; y++)
     rect(0, y, W, 1, rgb(13 + y / 4, 49 + y, 76 + y * 3 / 4));
@@ -316,8 +349,11 @@ void Screen::render(const Card &c, uint32_t now, int tilt, bool shake) {
   }
   case View::Wallet: {
     rect(0, 0, W, 24, pine);
-    text(12, 5, jars[c.jar], 2, lime);
-    text(185, 9, c.connected ? "ONLINE" : "OFFLINE", 1, ice);
+    jarIcon(6, 4, c.jar);
+    text(28, 5, jars[c.jar], 2, lime);
+    if (c.battery >= 0)
+      battery(128, 7, c.battery, c.charging);
+    text(196, 9, c.connected ? "ONLINE" : "OFFLINE", 1, ice);
     if (c.synced) {
       Amount m(c.accounts[c.jar].cents);
       int scale = fit(m.s, 155, 4);
@@ -349,7 +385,8 @@ void Screen::render(const Card &c, uint32_t now, int tilt, bool shake) {
     int sec = (c.remaining(now) + 999) / 1000;
     char t[] = {char('0' + sec / 10), char('0' + sec % 10), 'S', 0};
     text(6, 5, q.deposit ? "PUT IN" : "TAKE OUT", 2, lime);
-    text(115, 5, jars[q.jar], 2, ice);
+    jarIcon(112, 4, q.jar);
+    text(132, 5, jars[q.jar], 2, ice);
     text(199, 5, t, 2, berry);
     Amount amount(q.amount), before(q.before), after(q.after);
     center(28, amount.s, fit(amount.s, 230, 4), snowcap);
