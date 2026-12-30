@@ -376,6 +376,14 @@ void loop() {
         session.disconnect(millis());
     }
   }
+  // The 250 mAh cell lasts hours with the CPU running, weeks switched off. After ten
+  // idle minutes locked, cut power; one press of the power button starts it again.
+  // Pairing, PIN and progress live in NVS, so nothing is lost.
+  if (ready && (card.view == View::Globe || card.view == View::Blocked) &&
+      now - card.touched > 10 * 60 * 1000 && jingle::next < 0) {
+    M5.Display.setBrightness(0);
+    M5.Power.powerOff();
+  }
   if (card.chime) {
     card.chime = false;
     jingle::start(now);

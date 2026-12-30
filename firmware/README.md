@@ -45,6 +45,10 @@ Set up each stick privately before handing it over.
 
 This is local privacy protection. Each verifier uses a random salt, the board identifier and PBKDF2-HMAC-SHA256. Development flash can be read or erased with physical access. Use synthetic amounts, isolate the practice network and keep the card under supervision. The default build does not provision secure boot, encrypted flash or production firmware signing.
 
+## Battery
+
+The 250 mAh cell charges over USB-C; the wallet's battery gauge turns lime with a bolt while charging. After ten idle minutes on the locked globe or PIN-lockout screen, the stick switches itself off. Press the power button once to turn it back on. Pairing, PIN and progress are kept.
+
 ## Pair over USB
 
 Use the [private parent dashboard](../docs/home.md) from this revision in a desktop browser with [Web Serial](https://developer.mozilla.org/en-US/docs/Web/API/Web_Serial_API). Close other serial monitors. Configure optional Wi-Fi **before** pairing.
