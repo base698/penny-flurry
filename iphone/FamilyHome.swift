@@ -49,6 +49,7 @@ struct FamilyHome: View {
     @State private var selected: String?
     @State private var action: Action?
     @State private var confirm: LedgerExchange?
+    @StateObject private var relay = CardRelay()
 
     init(endpoint: Endpoint) {
         _client = StateObject(wrappedValue: LedgerClient(endpoint: endpoint))
@@ -82,6 +83,7 @@ struct FamilyHome: View {
                     let details = client.details[child.id]
                 {
                     book(family, child, details)
+                    cardSync
                 } else {
                     gate
                 }
@@ -111,6 +113,7 @@ struct FamilyHome: View {
             }
             .onChange(of: phase) { _, next in
                 if next == .background {
+                    relay.stop()
                     action = nil
                     confirm = nil
                     selected = nil
@@ -126,6 +129,40 @@ struct FamilyHome: View {
                     if !Task.isCancelled { await client.refresh() }
                 }
             }
+    }
+
+    private var cardSync: some View {
+        HStack(spacing: 12) {
+            Image(systemName: relay.phase == .connected ? "dot.radiowaves.left.and.right" : "wave.3.right")
+                .font(.title3.bold()).foregroundStyle(pine).frame(width: 40, height: 40)
+                .background(lime, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Card sync").font(.headline)
+                Text(syncStatus).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(relay.active ? "Stop" : "Start") {
+                if relay.active {
+                    relay.stop()
+                } else {
+                    relay.onSynced = { Task { await client.refresh() } }
+                    relay.start { [client] frame in try await client.cardExchange(frame) }
+                }
+            }.font(.subheadline.bold()).padding(.horizontal, 16).frame(minHeight: 40)
+                .background(.white, in: Capsule())
+        }.padding(14).background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 18))
+            .accessibilityElement(children: .combine)
+    }
+
+    private var syncStatus: String {
+        switch relay.phase {
+        case .off: return "Relay a nearby card's sync over Bluetooth."
+        case .waiting: return "Waiting for Bluetooth…"
+        case .looking: return "Unlock the card to connect."
+        case .connected:
+            return relay.syncs == 0 ? "Connected. Syncing…" : "Connected · \(relay.syncs) synced"
+        case .failed(let why): return why
+        }
     }
 
     private var gate: some View {

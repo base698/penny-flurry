@@ -183,6 +183,31 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 
     func refresh() async { await perform { try await fetch() } }
 
+    /// Relay one signed PF-1 card envelope. The phone cannot read or alter the
+    /// decision inside; the stick and the Pi verify each other's signatures.
+    func cardExchange(_ frame: Data) async throws -> Data {
+        guard !frame.isEmpty, frame.count <= 4096 else { throw LoginIssue.verification }
+        try await renew()
+        guard let access, !locked else { throw CancellationError() }
+        let url = endpoint.dashboard.appendingPathComponent("api/v1/card/exchange")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        endpoint.authorize(&request)
+        request.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
+        request.setValue("application/cose", forHTTPHeaderField: "Content-Type")
+        request.httpBody = frame
+        let (data, reply) = try await http.data(for: request)
+        guard let response = reply as? HTTPURLResponse, response.url == url else {
+            throw LoginIssue.verification
+        }
+        if response.statusCode == 401 { throw LoginIssue.expired }
+        guard response.statusCode == 200,
+            response.value(forHTTPHeaderField: "Content-Type") == "application/cose",
+            !data.isEmpty, data.count <= 4096
+        else { throw LoginIssue.unavailable }
+        return data
+    }
+
     func signOut() async {
         await perform {
             try await renew()

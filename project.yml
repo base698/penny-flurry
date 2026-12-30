@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.0"
     GENERATE_INFOPLIST_FILE: YES
     MARKETING_VERSION: "0.2"
-    CURRENT_PROJECT_VERSION: "5"
+    CURRENT_PROJECT_VERSION: "6"
 targets:
   PocketBank:
     type: application
@@ -37,7 +37,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Send a random test packet to your nearby Penny Flurry test card and check its reply. No balances or names are sent.
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Sync a nearby Penny Flurry card with your family ledger. The phone only relays the card's signed messages.
   PocketBeacon:
     type: application
     platform: macOS

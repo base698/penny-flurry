@@ -10,6 +10,7 @@ extern "C" {
 #include <mbedtls/platform_util.h>
 #include "Session.h"
 #include "Home.h"
+#include "Ble.h"
 
 using namespace pf;
 SET_LOOP_TASK_STACK_SIZE(16384);
@@ -131,6 +132,8 @@ bool initialize() {
         !wire.configure(Bytes(v.begin(), v.begin() + 16)))
       return false;
     paired = true;
+    if (!ble::begin())
+      return false;
     if (nvs.isKey("network")) {
       auto bytes = load("network");
       if (!home::begin(std::string(bytes.begin(), bytes.end())))
@@ -171,6 +174,7 @@ void enroll() {
     return;
   }
   paired = true;
+  ble::begin();
   Serial.printf("PROOF %s\n", b64(proof).c_str());
   card.lock(millis());
 }
@@ -340,22 +344,32 @@ void loop() {
         hostGoneAt = now | 1;
       else if (now - hostGoneAt > 3000)
         usbRelay = false;
+      // One relay at a time: USB, then a phone over Bluetooth, then home Wi-Fi.
+      ble::awake(!usbRelay && card.awake());
+      ble::tick();
+      bool phone = !usbRelay && ble::linked();
+      Bytes response;
+      if (ble::reply(response) && phone) {
+        if (response.empty())
+          session.disconnect(millis());
+        else
+          session.receive(response, millis());
+      }
       if (home::configured()) {
-        home::awake(!usbRelay && card.awake());
-        Bytes response;
-        if (home::reply(response) && !usbRelay) {
+        home::awake(!usbRelay && !phone && card.awake());
+        if (home::reply(response) && !usbRelay && !phone) {
           if (response.empty())
             session.disconnect(millis());
           else
             session.receive(response, millis());
         }
       }
-      if (usbRelay || home::configured()) {
+      if (usbRelay || phone || home::configured()) {
         auto request = session.poll(millis());
         if (!request.empty()) {
           if (usbRelay)
             Serial.printf("Q %s\n", b64(request).c_str());
-          else if (!home::submit(request))
+          else if (phone ? !ble::submit(request) : !home::submit(request))
             session.disconnect(millis());
         }
       } else if (card.connected || card.view == View::Checking)

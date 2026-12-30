@@ -74,7 +74,13 @@ On a trusted Mac, obtain the public root and leaf certificates directly from the
 .build/stick/tools/bin/python firmware/network.py /dev/cu.usbmodemEXAMPLE card.home.example /private/root.pem /private/leaf.pem
 ~~~
 
-Pair the stick, disconnect USB and restart. The network task waits for clock sync, checks the CA and hostname and pins the leaf certificate's SHA-256 fingerprint. The card also checks the separate Pi signing key, the echoed nonce and the active request. The network settings are stored in development NVS. Plan to reprovision after a certificate or Wi-Fi change. USB remains usable when home Wi-Fi is unavailable. The iPhone Bluetooth diagnostic is separate. A signed Bluetooth relay is still future work.
+Pair the stick, disconnect USB and restart. The network task waits for clock sync, checks the CA and hostname and pins the leaf certificate's SHA-256 fingerprint. The card also checks the separate Pi signing key, the echoed nonce and the active request. The network settings are stored in development NVS. Plan to reprovision after a certificate or Wi-Fi change. USB remains usable when home Wi-Fi is unavailable.
+
+## iPhone Bluetooth relay
+
+A paired stick advertises a Penny Flurry GATT service only while it is unlocked, and drops any phone link when it locks. The signed-in parent app relays its PF-1 envelopes to `/api/v1/card/exchange` with the parent's session, as the dashboard does over USB. In the app, choose **Card sync → Start** and unlock the card nearby. The phone sees only signed envelopes; it cannot forge or alter a decision.
+
+Service `5D876C63-4158-4D09-A872-CE7EEF523EF7` has two characteristics. The stick notifies requests on `8A78793E-…-7A07D80360B1`; the phone writes replies, with response, to `5E9B8532-…-A3C4A11EEF72`. Each value is one chunk: a flags byte (first = 1, last = 2), then up to MTU − 4 bytes. A lone chunk with both flags and no payload means the relay failed, and the stick backs off. USB takes priority over Bluetooth, and Bluetooth over home Wi-Fi. Pairing stays on USB.
 
 ## Verify before use
 
